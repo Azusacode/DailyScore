@@ -8,6 +8,9 @@ struct StatsView: View {
     @Query(sort: \DayRecord.date, order: .reverse) private var records: [DayRecord]
     @State private var range: DSRange = .week
     @State private var snapshot: DSStatsSnapshot?
+    @State private var categories: [DSStatsCategory] = []
+    @State private var hiddenCategoryIDs: Set<String> = []
+    @State private var showCategoryEditor = false
 
     private let calendar: Calendar
     private let now: Date
@@ -39,8 +42,7 @@ struct StatsView: View {
                         scoreChart(snapshot)
                         trackChart(snapshot)
                         metricsGrid(snapshot)
-                    }
-                } else {
+                    }                } else {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.top, 60)
@@ -59,10 +61,30 @@ struct StatsView: View {
                 }
             }
         }
-        .task { rebuildIfNeeded() }
+        .task {
+            if !loadCategoriesIfNeeded() { rebuildIfNeeded() }
+        }
         .onChange(of: range) { _, _ in rebuild() }
         .onChange(of: records.count) { _, _ in rebuild() }
-        .onAppear { rebuildIfNeeded() }
+        .onAppear {
+            if !loadCategoriesIfNeeded() { rebuildIfNeeded() }
+        }
+        .sheet(isPresented: $showCategoryEditor) {
+            NavigationStack {
+                DSStatsCategoryEditor(
+                    builtIns: categories.filter { !$0.isCustom },
+                    initialCustoms: categories.filter(\.isCustom),
+                    initialHidden: hiddenCategoryIDs
+                ) { newCustoms, newHidden in
+                    let updated = categories.filter { !$0.isCustom } + newCustoms
+                    categories = updated
+                    hiddenCategoryIDs = newHidden
+                    DSStatsCategoryStore.saveCustom(newCustoms)
+                    DSStatsCategoryStore.saveHiddenIDs(newHidden)
+                    snapshot = compute(categories: updated, hidden: newHidden)
+                }
+            }
+        }
     }
 
     // MARK: 图表
@@ -132,34 +154,54 @@ struct StatsView: View {
     }
 
     private func trackChart(_ snapshot: DSStatsSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: DSTheme.Spacing.xs) {
-            Text("学习任务完成率")
-                .font(.headline)
-            if snapshot.trackStats.isEmpty {
-                Text("这段时间没有学习任务")
+        VStack(alignment: .leading, spacing: DSTheme.Spacing.sm) {
+            HStack {
+                Text("学习任务完成率")
+                    .font(.headline)
+                Spacer(minLength: 0)
+                Button("编辑") { showCategoryEditor = true }
+                    .font(.footnote)
+                    .accessibilityLabel("编辑学习任务完成率分类")
+            }
+
+            if snapshot.categoryStats.isEmpty {
+                Text("没有显示的学习线，点「编辑」勾选。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                Chart(snapshot.trackStats) { stat in
-                    BarMark(
-                        x: .value("类型", DSTrack.title(stat.track)),
-                        y: .value("完成率", stat.rate * 100)
-                    )
-                    .foregroundStyle(DSTrack.color(stat.track))
-                    .cornerRadius(6)
-                    .annotation(position: .top) {
-                        Text("\(Int((stat.rate * 100).rounded()))%")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+                ForEach(snapshot.categoryStats) { stat in
+                    categoryRow(stat)
                 }
-                .chartYScale(domain: 0...112)
-                .frame(height: 190)
-                .accessibilityLabel("学习任务完成率柱状图")
             }
         }
         .padding(DSTheme.Spacing.md)
         .dsCard(scheme)
+    }
+
+    private func categoryRow(_ stat: DSCategoryStat) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(stat.category.color)
+                    .frame(width: 8, height: 8)
+                Text(stat.category.name)
+                    .font(.subheadline)
+                Spacer(minLength: 0)
+                Text(stat.percentText)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: stat.rate ?? 0)
+                .tint(stat.category.color)
+                .opacity(stat.rate == nil ? 0 : 1)
+            if let detail = stat.detail {
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(stat.category.name) 完成率 \(stat.percentText)")
     }
 
     private func metricsGrid(_ snapshot: DSStatsSnapshot) -> some View {
@@ -206,10 +248,10 @@ struct StatsView: View {
     }
 
     private func rebuild() {
-        snapshot = compute()
+        snapshot = compute(categories: categories, hidden: hiddenCategoryIDs)
     }
 
-    private func compute() -> DSStatsSnapshot {
+    private func compute(categories: [DSStatsCategory], hidden: Set<String>) -> DSStatsSnapshot {
         let days = filteredDays()
         let points = days.map { record in
             DSScorePoint(
@@ -221,9 +263,21 @@ struct StatsView: View {
         return DSStatsSnapshot(
             points: points,
             axisTicks: axisTicks(for: days),
-            trackStats: trackStats(for: days),
+            categoryStats: categoryStats(for: days, categories: categories, hidden: hidden),
             metrics: metrics(for: days, points: points)
         )
+    }
+
+    /// 第一次进入时读取分类；返回是否真的读过（避免重复读 UserDefaults）。
+    @discardableResult
+    private func loadCategoriesIfNeeded() -> Bool {
+        guard categories.isEmpty else { return false }
+        let loaded = DSStatsCategoryStore.categories()
+        let hidden = DSStatsCategoryStore.loadHiddenIDs()
+        categories = loaded
+        hiddenCategoryIDs = hidden
+        snapshot = compute(categories: loaded, hidden: hidden)
+        return true
     }
 
     private func filteredDays() -> [DayRecord] {
@@ -286,22 +340,28 @@ struct StatsView: View {
         return ticks
     }
 
-    private func trackStats(for days: [DayRecord]) -> [DSTrackStat] {
-        var totals: [String: Int] = [:]
-        var done: [String: Int] = [:]
-        for record in days {
-            for item in DayLifecycle.orderedItems(record) where item.kind == .studyTask {
-                let track = item.track ?? "my"
-                totals[track, default: 0] += 1
-                if item.status == .done {
-                    done[track, default: 0] += 1
-                }
+    private func categoryStats(
+        for days: [DayRecord],
+        categories: [DSStatsCategory],
+        hidden: Set<String>
+    ) -> [DSCategoryStat] {
+        let items: [DSStatsCategoryItem] = days
+            .flatMap { DayLifecycle.orderedItems($0) }
+            .filter { $0.kind != .notice }
+            .map { item in
+                DSStatsCategoryItem(
+                    title: item.title,
+                    track: item.track,
+                    isScored: item.isScored && item.included,
+                    isDone: item.status == .done
+                )
             }
-        }
-        return DSTrack.order.compactMap { track in
-            guard let total = totals[track], total > 0 else { return nil }
-            return DSTrackStat(track: track, total: total, done: done[track] ?? 0)
-        }
+        return categories
+            .filter { !hidden.contains($0.id) }
+            .map { category in
+                let count = DSStatsCategoryMath.count(items: items, category: category)
+                return DSCategoryStat(category: category, done: count.done, total: count.total)
+            }
     }
 
     private func metrics(for days: [DayRecord], points: [DSScorePoint]) -> [DSMetric] {
@@ -432,12 +492,24 @@ private struct DSScorePoint: Identifiable {
     var id: Date { date }
 }
 
-private struct DSTrackStat: Identifiable {
-    let track: String
-    let total: Int
+private struct DSCategoryStat: Identifiable {
+    let category: DSStatsCategory
     let done: Int
-    var id: String { track }
-    var rate: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    let total: Int
+    var id: String { category.id }
+
+    var rate: Double? {
+        total == 0 ? nil : Double(done) / Double(total)
+    }
+
+    var percentText: String {
+        guard let rate else { return "—" }
+        return "\(Int((rate * 100).rounded()))%"
+    }
+
+    var detail: String? {
+        total == 0 ? nil : "\(done) / \(total) 项"
+    }
 }
 
 private struct DSMetric: Identifiable {
@@ -451,7 +523,7 @@ private struct DSMetric: Identifiable {
 private struct DSStatsSnapshot {
     let points: [DSScorePoint]
     let axisTicks: [Date]
-    let trackStats: [DSTrackStat]
+    let categoryStats: [DSCategoryStat]
     let metrics: [DSMetric]
 }
 
@@ -493,7 +565,7 @@ private enum DSStatsPreviewData {
     }()
 
     private static func seed(_ context: ModelContext) {
-        let tracks = ["jt", "dk", "ip", "iw", "my"]
+        let tracks = ["dk", "ip", "iw", "my"]
         for offset in 0..<14 {
             guard let date = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
             let score = 62 + (offset * 11) % 38

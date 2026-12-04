@@ -15,11 +15,15 @@ struct SettingsView: View {
     private let onRestartTutorial: () -> Void
 
     @Query(sort: \SavedPlace.kindRaw) private var places: [SavedPlace]
+    @Environment(\.modelContext) private var context
     @AppStorage("ds.showRules") private var showRules = false
     @State private var healthEnabled = HealthService.isEnabled
     @State private var shareHealthWithAI = HealthService.shareWithAI
     @State private var healthError: String?
     @State private var sleepGoal = DSSleepGoal.current
+    @State private var ielts: DSIeltsProgress?
+    @State private var ieltsDay = 1
+    @State private var showIELTSAlert = false
 
     init(
         installDate: Date,
@@ -136,6 +140,10 @@ struct SettingsView: View {
                 sectionLabel("作息目标", "bed.double")
             }
 
+            if DSIeltsWords.hasPlan {
+                ieltsSection
+            }
+
             Section {
                 Toggle("读取健康数据", isOn: Binding(
                     get: { healthEnabled },
@@ -189,7 +197,7 @@ struct SettingsView: View {
             } header: {
                 sectionLabel("AI", "sparkles")
             } footer: {
-                Text("启用后可以在今日页生成点评，也能用一句话添加项目。")
+                Text("启用后可以在今日页生成点评，也能用一句话安排或调整计划。")
             }
 
             Section {
@@ -202,7 +210,7 @@ struct SettingsView: View {
             } header: {
                 sectionLabel("使用", "book")
             } footer: {
-                Text("从今日页第 1 步开始，带你添加并删除一个示例项目。")
+                Text("从今日页第 1 步开始，带你添加一个示例项目，再教你把卡片向左滑删除。")
             }
 
             Section {
@@ -267,6 +275,71 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("设置")
+        .task { refreshIELTS() }
+        .alert("已按第 \(ieltsDay) 天重新安排", isPresented: $showIELTSAlert) {
+            Button("好", role: .cancel) {}
+        }
+    }
+
+    // MARK: 英语单词
+
+    @ViewBuilder
+    private var ieltsSection: some View {
+        Section {
+            if let ielts {
+                LabeledContent("进度") {
+                    Text("第 \(ielts.currentDay) 天 / 共 \(ielts.totalDays) 天")
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent("已背单词") {
+                    Text("\(ielts.learnedWords) / \(ielts.totalWords) 词")
+                        .foregroundStyle(.secondary)
+                }
+                Stepper(value: Binding(
+                    get: { ieltsDay },
+                    set: { newValue in
+                        ieltsDay = newValue
+                        applyIELTSDay(newValue)
+                    }
+                ), in: 1...max(ielts.totalDays, 1)) {
+                    LabeledContent {
+                        Text("还剩 \(remainingIELTSDays(ielts)) 天")
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        Text("今天是第 \(ieltsDay) 天")
+                    }
+                }
+                Text("改这里会按新的天数重排今天（未锁定时）和以后的单词任务。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        } header: {
+            sectionLabel("英语单词", "textformat.abc")
+        }
+    }
+
+    private func remainingIELTSDays(_ progress: DSIeltsProgress) -> Int {
+        max(progress.totalDays - (ieltsDay - 1), 0)
+    }
+
+    private func refreshIELTS() {
+        guard DSIeltsWords.hasPlan else {
+            ielts = nil
+            return
+        }
+        let progress = DSIeltsWords.progress(context: context, calendar: calendar)
+        ielts = progress
+        if ieltsDay != progress.currentDay {
+            ieltsDay = progress.currentDay
+        }
+    }
+
+    private func applyIELTSDay(_ day: Int) {
+        DSIeltsWords.setCurrentDay(day, context: context, calendar: calendar)
+        refreshIELTS()
+        showIELTSAlert = true
     }
 
     // MARK: 行

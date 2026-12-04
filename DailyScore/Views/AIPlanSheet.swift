@@ -1,8 +1,22 @@
 // DailyScore/Views/AIPlanSheet.swift
 // 「一句话规划」：把一句话交给 DeepSeek，按日期分组预览，确认（可勾选、可修改）后添加到对应的天。
-// 只发送这句话和今天的日期；不发送已有计划、位置。
+// 也可以「调整已有计划」：把 14 天内的项目交给 DeepSeek，按 添加 / 修改 / 移动 / 删除 分组预览后执行。
+// 只发送这句话、今天的日期和（调整时）已有项目的标题与时间；不发送地点、位置。
 import SwiftData
 import SwiftUI
+
+enum DSAIPlanMode: String, CaseIterable, Identifiable {
+    case add, adjust
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .add: return "安排新计划"
+        case .adjust: return "调整已有计划"
+        }
+    }
+}
 
 struct AIPlanSheet: View {
     var calendar: Calendar = .current
@@ -12,8 +26,10 @@ struct AIPlanSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @State private var text = ""
+    @State private var mode: DSAIPlanMode
+    @State private var text: String
     @State private var drafts: [DSPlanDraft] = []
+    @State private var commands: [DSAICommand] = []
     @State private var generating = false
     @State private var requestTask: Task<Void, Never>?
     @State private var editingDraft: DSPlanDraft?
@@ -24,7 +40,22 @@ struct AIPlanSheet: View {
     @State private var alertText = ""
     @State private var alertFinishes = false
 
-    private var selectedCount: Int { drafts.filter(\.selected).count }
+    init(
+        calendar: Calendar = .current,
+        now: Date = .now,
+        startInAdjustMode: Bool = false,
+        prefill: String = "",
+        onDone: @escaping () -> Void = {}
+    ) {
+        self.calendar = calendar
+        self.now = now
+        self.onDone = onDone
+        _mode = State(initialValue: startInAdjustMode ? .adjust : .add)
+        _text = State(initialValue: prefill)
+    }
+
+    private var selectedDraftCount: Int { drafts.filter(\.selected).count }
+    private var selectedCommandCount: Int { commands.filter(\.selected).count }
 
     private var canGenerate: Bool {
         aiReady && !generating && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -33,6 +64,7 @@ struct AIPlanSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                modeSection
                 inputSection
 
                 if !aiReady {
@@ -43,7 +75,7 @@ struct AIPlanSheet: View {
                     Section {
                         HStack(spacing: DSTheme.Spacing.sm) {
                             ProgressView()
-                            Text("正在生成规划…")
+                            Text(mode == .adjust ? "正在生成调整…" : "正在生成规划…")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 0)
@@ -53,45 +85,35 @@ struct AIPlanSheet: View {
                     }
                 }
 
-                ForEach(groups) { group in
-                    Section {
-                        ForEach(group.drafts) { draft in
-                            draftRow(draft)
-                        }
-                    } header: {
-                        HStack {
-                            Text(dayTitle(group.day))
-                            Spacer(minLength: 0)
-                            Text("\(group.drafts.count) 项")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                if mode == .add {
+                    addPreview
+                } else {
+                    adjustPreview
                 }
             }
-            .navigationTitle("一句话规划")
+            .navigationTitle(mode == .adjust ? "调整已有计划" : "一句话规划")
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
-                Text("只发送这句话和今天的日期，不发送你的计划和位置。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(.bar)
-            }
+            .safeAreaInset(edge: .bottom) { bottomBar }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
                 }
-                if !drafts.isEmpty {
+                if mode == .add, !drafts.isEmpty {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("添加 \(selectedCount) 项") { addSelected() }
-                            .disabled(selectedCount == 0 || generating)
+                        Button("添加 \(selectedDraftCount) 项") { addSelected() }
+                            .disabled(selectedDraftCount == 0 || generating)
                     }
                 }
             }
             .onAppear {
                 refreshAvailability()
+            }
+            .onChange(of: mode) { _, _ in
+                requestTask?.cancel()
+                requestTask = nil
+                generating = false
+                drafts = []
+                commands = []
             }
             .onDisappear {
                 requestTask?.cancel()
@@ -127,12 +149,53 @@ struct AIPlanSheet: View {
         }
     }
 
+    // MARK: 模式
+
+    private var modeSection: some View {
+        Section {
+            Picker("模式", selection: $mode) {
+                ForEach(DSAIPlanMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(generating)
+        }
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: DSTheme.Spacing.xs) {
+            if mode == .adjust, !commands.isEmpty {
+                Button {
+                    applyCommands()
+                } label: {
+                    Text("执行 \(selectedCommandCount) 项")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(selectedCommandCount == 0 || generating)
+            }
+            Text(mode == .add
+                 ? "只发送这句话和今天的日期，不发送你的计划和位置。"
+                 : "会发送 14 天内计划的标题和时间，不发送地点和位置；所有改动执行前都要你确认。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, DSTheme.Spacing.md)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
     // MARK: 输入
 
     private var inputSection: some View {
         Section {
             TextField(
-                "例如：下周一到周五晚上 8 点背 30 分钟单词，周六下午去咖啡馆复习电磁学",
+                mode == .adjust
+                ? "例如：把明天的跑步改到 8 点；删掉周六的自习；周三的复习移到周四"
+                : "例如：下周一到周五晚上 8 点背 30 分钟单词，周六下午去咖啡馆复习电磁学",
                 text: $text,
                 axis: .vertical
             )
@@ -142,13 +205,23 @@ struct AIPlanSheet: View {
             Button {
                 generate()
             } label: {
-                Label(generating ? "正在生成…" : "生成规划", systemImage: "sparkles")
+                Label(
+                    generating
+                    ? "正在生成…"
+                    : (mode == .adjust ? "生成调整" : "生成规划"),
+                    systemImage: "sparkles"
+                )
             }
             .disabled(!canGenerate)
         } header: {
-            Label("说说你想怎么安排", systemImage: "text.bubble")
+            Label(
+                mode == .adjust ? "说说你想怎么调整" : "说说你想怎么安排",
+                systemImage: "text.bubble"
+            )
         } footer: {
-            Text("会按日期拆成一条条项目；生成后可以逐条勾选、修改，再点「添加」。")
+            Text(mode == .adjust
+                 ? "会用 AI 把这句整理成添加、修改、移动、删除；生成后逐条勾选，再执行。"
+                 : "会按日期拆成一条条项目；生成后可以逐条勾选、修改，再点「添加」。")
         }
     }
 
@@ -166,6 +239,47 @@ struct AIPlanSheet: View {
             }
         } footer: {
             Text("开启 AI 并填写 API Key 后，才能用一句话生成规划。")
+        }
+    }
+
+    // MARK: 预览
+
+    @ViewBuilder
+    private var addPreview: some View {
+        ForEach(groups) { group in
+            Section {
+                ForEach(group.drafts) { draft in
+                    draftRow(draft)
+                }
+            } header: {
+                HStack {
+                    Text(dayTitle(group.day))
+                    Spacer(minLength: 0)
+                    Text("\(group.drafts.count) 项")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var adjustPreview: some View {
+        ForEach(commandGroups) { group in
+            Section {
+                ForEach(group.commands) { command in
+                    commandRow(command)
+                }
+            } header: {
+                HStack {
+                    Text(group.title)
+                        .foregroundStyle(group.op == .delete ? Color.red : Color.secondary)
+                    Spacer(minLength: 0)
+                    Text("\(group.commands.count) 项")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
@@ -224,6 +338,92 @@ struct AIPlanSheet: View {
         .padding(.vertical, 2)
     }
 
+    private var commandGroups: [DSAICommandGroup] {
+        let order: [DSAICommand.Op] = [.add, .update, .move, .delete]
+        return order.compactMap { op in
+            let items = commands.filter { $0.op == op }
+            guard !items.isEmpty else { return nil }
+            return DSAICommandGroup(op: op, commands: items)
+        }
+    }
+
+    private func commandRow(_ command: DSAICommand) -> some View {
+        HStack(alignment: .top, spacing: DSTheme.Spacing.sm) {
+            Button {
+                toggleCommand(command.id)
+            } label: {
+                Image(systemName: command.selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(command.selected ? DSTheme.accent : Color.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(command.selected ? "取消选择" : "选择")
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(command.summary)
+                    .font(.body)
+                    .foregroundStyle(textColor(for: command))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = commandDetail(command) {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(command.op == .delete ? Color.red.opacity(0.8) : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture { toggleCommand(command.id) }
+    }
+
+    private func textColor(for command: DSAICommand) -> Color {
+        guard command.selected else { return .secondary }
+        return command.op == .delete ? .red : .primary
+    }
+
+    /// 修改要显示改了哪些字段；移动显示从哪天到哪天。
+    private func commandDetail(_ command: DSAICommand) -> String? {
+        switch command.op {
+        case .add:
+            guard let draft = command.draft else { return nil }
+            let time = DSFormat.range(start: draft.start, end: draft.end, calendar: calendar)
+            return "\(time) · \(kindTitle(draft.kind)) · \(draft.place.title) · 权重 \(DSFormat.points(draft.weight))"
+        case .delete:
+            return command.target.map { "\(monthDay($0.date)) \(timeRange($0.start, $0.end))" }
+        case .move:
+            guard let target = command.target, let date = command.date else { return nil }
+            return "\(monthDay(target.date)) \(timeRange(target.start, target.end)) → \(monthDay(date))"
+        case .update:
+            var parts: [String] = []
+            let patch = command.patch
+            if let title = patch.title, title != command.target?.title {
+                parts.append("标题 → \(title)")
+            }
+            if let start = patch.start {
+                parts.append("时间 → \(timeRange(start, patch.end))")
+            }
+            if let weight = patch.weight {
+                parts.append("权重 → \(DSFormat.points(weight))")
+            }
+            if let place = patch.place {
+                parts.append("地点 → \(place.title)")
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+    }
+
+    private func monthDay(_ date: Date?) -> String {
+        guard let date else { return "—" }
+        let parts = calendar.dateComponents([.month, .day], from: date)
+        return "\(parts.month ?? 0)/\(parts.day ?? 0)"
+    }
+
+    private func timeRange(_ start: Date?, _ end: Date?) -> String {
+        DSFormat.range(start: start, end: end, calendar: calendar)
+    }
+
     private var calendarStartOfToday: Date {
         calendar.startOfDay(for: now)
     }
@@ -278,14 +478,44 @@ struct AIPlanSheet: View {
         drafts[index].selected.toggle()
     }
 
+    private func toggleCommand(_ id: UUID) {
+        guard let index = commands.firstIndex(where: { $0.id == id }) else { return }
+        commands[index].selected.toggle()
+    }
+
     private func generate() {
         let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, aiReady else { return }
         requestTask?.cancel()
         drafts = []
+        commands = []
         generating = true
         let today = now
         let calendar = calendar
+
+        if mode == .adjust {
+            let refs = DayLifecycle.aiItemRefs(now: today, context: context, calendar: calendar)
+            guard !refs.isEmpty else {
+                generating = false
+                showAlert("14 天内还没有计划", "先添加一些项目，或切换到「安排新计划」。")
+                return
+            }
+            requestTask = Task {
+                do {
+                    let result = try await DeepSeekService.parseCommands(
+                        prompt, refs: refs, today: today, calendar: calendar
+                    )
+                    guard !Task.isCancelled else { return }
+                    commands = result
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    showAlert("调整失败", error.localizedDescription)
+                }
+                generating = false
+            }
+            return
+        }
+
         requestTask = Task {
             do {
                 let result = try await DeepSeekService.parsePlan(prompt, today: today, calendar: calendar)
@@ -303,6 +533,19 @@ struct AIPlanSheet: View {
         requestTask?.cancel()
         requestTask = nil
         generating = false
+    }
+
+    private func applyCommands() {
+        let chosen = commands.filter(\.selected)
+        guard !chosen.isEmpty else { return }
+        let result = DayLifecycle.applyAI(chosen, now: now, context: context, calendar: calendar)
+        var lines: [String] = []
+        if result.failures.isEmpty {
+            lines.append("所有改动都已应用。")
+        } else {
+            lines.append(contentsOf: result.failures.map { "失败：\($0)" })
+        }
+        showAlert("已完成 \(result.done) 项", lines.joined(separator: "\n"), finishes: true)
     }
 
     private func addSelected() {
@@ -353,6 +596,21 @@ private struct DSAIPlanGroup: Identifiable {
     let day: Date
     let drafts: [DSPlanDraft]
     var id: Date { day }
+}
+
+private struct DSAICommandGroup: Identifiable {
+    let op: DSAICommand.Op
+    let commands: [DSAICommand]
+    var id: String { op.rawValue }
+
+    var title: String {
+        switch op {
+        case .add: return "添加"
+        case .update: return "修改"
+        case .move: return "移动"
+        case .delete: return "删除"
+        }
+    }
 }
 
 // MARK: - 修改一条草稿

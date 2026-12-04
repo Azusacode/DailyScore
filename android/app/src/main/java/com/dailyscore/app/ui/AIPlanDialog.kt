@@ -1,5 +1,7 @@
 // app/src/main/java/com/dailyscore/app/ui/AIPlanDialog.kt
-// AI 一句话规划弹窗：输入一句话 → 调用 DeepSeek 生成 → 按日期分组预览（可勾选、可改）→ 批量添加到对应天。
+// AI 一句话规划与操作弹窗：
+// - 「安排新计划」：输入一句话 → 生成多天草稿（可勾选、可改）→ 批量添加。
+// - 「调整已有计划」：附带 14 天未完成项目编号 → 生成 add/delete/move/update 操作（按类型分组预览、可勾选）→ 执行并反馈结果。
 package com.dailyscore.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,24 +41,32 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.dailyscore.app.ai.DSAICommand
 import com.dailyscore.app.ai.DSPlanDraft
 import com.dailyscore.app.ai.DeepSeekService
 import com.dailyscore.app.data.DayPlanning
 import com.dailyscore.app.data.DayRepository
-import com.dailyscore.app.model.ItemKind
 import com.dailyscore.app.model.PlaceKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
+
+enum class AIPlanMode(val title: String) {
+    Plan("安排新计划"),
+    Command("调整已有计划"),
+}
 
 @Composable
 fun AIPlanDialog(
     repo: DayRepository,
     today: LocalDate = LocalDate.now(),
     initialHintDate: LocalDate? = null,
+    initialMode: AIPlanMode = AIPlanMode.Plan,
+    initialPrompt: String? = null,
     onDismiss: () -> Unit,
     onAdded: (addedCount: Int, skippedCount: Int) -> Unit = { _, _ -> },
 ) {
@@ -63,9 +76,10 @@ fun AIPlanDialog(
         DeepSeekService.isEnabled(context) && DeepSeekService.hasKey(context)
     }
 
-    var prompt by remember(initialHintDate) {
+    var mode by remember(initialMode) { mutableStateOf(initialMode) }
+    var prompt by remember(initialHintDate, initialPrompt) {
         mutableStateOf(
-            if (initialHintDate != null && initialHintDate != today) {
+            initialPrompt ?: if (initialHintDate != null && initialHintDate != today) {
                 "${initialHintDate.monthValue}月${initialHintDate.dayOfMonth}日 "
             } else {
                 ""
@@ -73,30 +87,43 @@ fun AIPlanDialog(
         )
     }
     var generating by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
+    var applying by remember { mutableStateOf(false) }
     var drafts by remember { mutableStateOf<List<DSPlanDraft>>(emptyList()) }
+    var commands by remember { mutableStateOf<List<DSAICommand>>(emptyList()) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var applyResultText by remember { mutableStateOf<String?>(null) }
     var editingDraftId by remember { mutableStateOf<String?>(null) }
 
-    val selectedCount = drafts.count { it.selected }
+    val selectedDraftCount = drafts.count { it.selected }
+    val selectedCommandCount = commands.count { it.selected }
     val maxPlanDate = remember(today) { today.plusDays(DayPlanning.planningFutureDays.toLong()) }
 
     fun generate() {
-        if (generating || adding) return
+        if (generating || applying) return
         if (!aiReady) {
             errorText = "请先在「设置 → AI」里开启并填写 DeepSeek API Key。"
             return
         }
         val clean = prompt.trim()
         if (clean.isEmpty()) {
-            errorText = "请输入你想安排的内容。"
+            errorText = "请输入你想安排或调整的内容。"
             return
         }
         generating = true
         errorText = null
+        applyResultText = null
         scope.launch {
             try {
-                drafts = DeepSeekService.parsePlan(context, clean, today)
+                if (mode == AIPlanMode.Plan) {
+                    commands = emptyList()
+                    drafts = DeepSeekService.parsePlan(context, clean, today)
+                } else {
+                    drafts = emptyList()
+                    val refs = withContext(Dispatchers.IO) {
+                        DSAICommand.collectItemRefs(repo, today)
+                    }
+                    commands = DeepSeekService.parseCommands(context, clean, refs, today)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -107,11 +134,11 @@ fun AIPlanDialog(
         }
     }
 
-    fun confirmAdd() {
-        if (adding || generating) return
+    fun confirmAddDrafts() {
+        if (applying || generating) return
         val chosen = drafts.filter { it.selected }
         if (chosen.isEmpty()) return
-        adding = true
+        applying = true
         errorText = null
         scope.launch {
             try {
@@ -140,12 +167,43 @@ fun AIPlanDialog(
             } catch (e: Exception) {
                 errorText = e.message ?: "添加失败"
             } finally {
-                adding = false
+                applying = false
             }
         }
     }
 
-    Dialog(onDismissRequest = { if (!generating && !adding) onDismiss() }) {
+    fun confirmExecuteCommands() {
+        if (applying || generating) return
+        val chosen = commands.filter { it.selected }
+        if (chosen.isEmpty()) return
+        applying = true
+        errorText = null
+        scope.launch {
+            try {
+                val now = LocalDateTime.now()
+                val (done, failures) = withContext(Dispatchers.IO) {
+                    DSAICommand.apply(repo, chosen, today, now)
+                }
+                onAdded(done, failures.size)
+                if (failures.isEmpty()) {
+                    onDismiss()
+                } else {
+                    applyResultText = buildString {
+                        append("已完成 $done 项，${failures.size} 项失败：\n")
+                        append(failures.joinToString("\n"))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorText = e.message ?: "执行失败"
+            } finally {
+                applying = false
+            }
+        }
+    }
+
+    Dialog(onDismissRequest = { if (!generating && !applying) onDismiss() }) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
@@ -158,23 +216,56 @@ fun AIPlanDialog(
                     .padding(18.dp),
             ) {
                 Text(
-                    text = "✨ 一句话规划",
+                    text = "✨ AI 一句话",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
+                Spacer(Modifier.height(8.dp))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    AIPlanMode.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = mode == option,
+                            onClick = {
+                                if (!generating && !applying) {
+                                    mode = option
+                                    errorText = null
+                                    applyResultText = null
+                                }
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = AIPlanMode.entries.size,
+                            ),
+                            label = { Text(option.title) },
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("你想安排什么？") },
-                    placeholder = { Text("例如：下周一到周五每晚 8 点背单词，周六去咖啡馆复习电磁学") },
+                    label = { Text(if (mode == AIPlanMode.Plan) "你想安排什么？" else "你想怎么调整？") },
+                    placeholder = {
+                        Text(
+                            if (mode == AIPlanMode.Plan) {
+                                "例如：下周一到周五每晚 8 点背单词，周六去咖啡馆复习电磁学"
+                            } else {
+                                "例如：把明天的电磁学移到周六下午，删掉周五的健身"
+                            },
+                        )
+                    },
                     maxLines = 4,
-                    enabled = !generating && !adding,
+                    enabled = !generating && !applying,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "只发送这句话和今天的日期，不发送你的计划和位置。",
+                    text = if (mode == AIPlanMode.Plan) {
+                        "只发送这句话和今天的日期，不发送你的计划和位置。"
+                    } else {
+                        "会发送这句话、今天日期，以及未来 14 天未完成项目的编号、日期、时间和标题（不发送地点和完成情况）。"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -196,7 +287,7 @@ fun AIPlanDialog(
                 ) {
                     Button(
                         onClick = ::generate,
-                        enabled = !generating && !adding && aiReady && prompt.isNotBlank(),
+                        enabled = !generating && !applying && aiReady && prompt.isNotBlank(),
                     ) {
                         if (generating) {
                             CircularProgressIndicator(
@@ -207,7 +298,8 @@ fun AIPlanDialog(
                             Spacer(Modifier.width(8.dp))
                             Text("生成中…")
                         } else {
-                            Text(if (drafts.isEmpty()) "生成" else "重新生成")
+                            val hasResult = if (mode == AIPlanMode.Plan) drafts.isNotEmpty() else commands.isNotEmpty()
+                            Text(if (hasResult) "重新生成" else "生成")
                         }
                     }
                 }
@@ -222,7 +314,17 @@ fun AIPlanDialog(
                     )
                 }
 
-                if (drafts.isNotEmpty()) {
+                val resultMsg = applyResultText
+                if (resultMsg != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = resultMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                if (mode == AIPlanMode.Plan && drafts.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     val grouped = remember(drafts) { drafts.groupBy { it.date } }
                     val overLimitCount = drafts.count { it.selected && it.date.isAfter(maxPlanDate) }
@@ -237,7 +339,7 @@ fun AIPlanDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 280.dp)
+                            .heightIn(max = 260.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -351,22 +453,104 @@ fun AIPlanDialog(
                     }
                 }
 
+                if (mode == AIPlanMode.Command && commands.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    val grouped = remember(commands) { commands.groupBy { it.op } }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DSAICommand.Op.entries.forEach { op ->
+                            val list = grouped[op].orEmpty()
+                            if (list.isNotEmpty()) {
+                                Text(
+                                    text = op.groupTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                list.forEach { cmd ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Checkbox(
+                                                checked = cmd.selected,
+                                                onCheckedChange = { checked ->
+                                                    commands = commands.map {
+                                                        if (it.id == cmd.id) it.copy(selected = checked) else it
+                                                    }
+                                                },
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = cmd.summary,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                                val detail = when (cmd.op) {
+                                                    DSAICommand.Op.Add -> {
+                                                        val d = cmd.draft
+                                                        if (d != null) "${formatRange(d.start, d.end)} · ${kindTitle(d.kind)}" else ""
+                                                    }
+
+                                                    DSAICommand.Op.Update -> buildList {
+                                                        cmd.patch.title?.let { add("标题→$it") }
+                                                        cmd.patch.start?.let { add("时间→${formatRange(it, cmd.patch.end)}") }
+                                                        cmd.patch.place?.let { add("地点→${placeTitle(it)}") }
+                                                        cmd.patch.weight?.let { add("权重→${it.roundToInt()}") }
+                                                    }.joinToString(" · ")
+
+                                                    else -> ""
+                                                }
+                                                if (detail.isNotEmpty()) {
+                                                    Text(
+                                                        text = detail,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onDismiss, enabled = !generating && !adding) {
-                        Text("取消")
+                    TextButton(onClick = onDismiss, enabled = !generating && !applying) {
+                        Text(if (applyResultText != null) "关闭" else "取消")
                     }
-                    if (drafts.isNotEmpty()) {
+                    if (mode == AIPlanMode.Plan && drafts.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
                         Button(
-                            onClick = ::confirmAdd,
-                            enabled = !generating && !adding && selectedCount > 0,
+                            onClick = ::confirmAddDrafts,
+                            enabled = !generating && !applying && selectedDraftCount > 0,
                         ) {
-                            Text(if (adding) "添加中…" else "添加 $selectedCount 项")
+                            Text(if (applying) "添加中…" else "添加 $selectedDraftCount 项")
+                        }
+                    } else if (mode == AIPlanMode.Command && commands.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = ::confirmExecuteCommands,
+                            enabled = !generating && !applying && selectedCommandCount > 0,
+                        ) {
+                            Text(if (applying) "执行中…" else "执行 $selectedCommandCount 项")
                         }
                     }
                 }

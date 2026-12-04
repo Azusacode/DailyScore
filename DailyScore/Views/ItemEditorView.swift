@@ -579,7 +579,11 @@ struct ItemEditorView: View {
         do {
             let wasGuide = DayLifecycle.isTutorial(item)
             try DayLifecycle.deleteItem(item, from: record, context: context, calendar: calendar)
-            if wasGuide { coach?.didDeleteGuideItem() }   // 在编辑页里删也算完成「删除」这一步
+            if wasGuide, let coach {
+                // 兜底：在「认识卡片」这一步就进编辑页删掉，也不要卡住导引。
+                if coach.step == .card { coach.cardAcknowledged() }
+                coach.didDeleteGuideItem()
+            }
             finish()
         } catch {
             errorText = error.localizedDescription

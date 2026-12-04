@@ -248,9 +248,13 @@ class DayRepository(
         return if (changed) DayPlanning.regenerateUpcoming(this) else 0
     }
 
-    /** App 里已完成的网页任务（itemId "t:<taskId>"）→ 最早完成日期 yyyy-MM-dd。 */
-    suspend fun appTaskDone(): Map<String, String> =
-        buildAppTaskDone(dao.completedPlannerTasks(), nowProvider().toLocalDate())
+    /** App 里已完成的网页任务（itemId "t:<taskId>"）+ 手动设定的英语单词进度 → 最早完成日期 yyyy-MM-dd。 */
+    suspend fun appTaskDone(): Map<String, String> {
+        val today = nowProvider().toLocalDate()
+        val manual = DSIeltsWords.manualTaskDone(DSIeltsWords.readDoneThrough(context), today)
+        val completed = buildAppTaskDone(dao.completedPlannerTasks(), today)
+        return manual + completed
+    }
 
     companion object {
         /** 纯函数：把已完成的 "t:" 项目按 taskId → 最早完成日期 yyyy-MM-dd 汇总。 */
@@ -283,11 +287,15 @@ class DayRepository(
         }
     }
 
+    suspend fun currentTracksJson(): String = withContext(Dispatchers.IO) {
+        context.assets.open("tracks.json").bufferedReader().use { it.readText() }
+    }
+
     private suspend fun bridge(): PlannerBridge {
         val done = appTaskDone()
         return withContext(Dispatchers.IO) {
             val snapshot = currentSnapshotJson()
-            val tracks = context.assets.open("tracks.json").bufferedReader().use { it.readText() }
+            val tracks = currentTracksJson()
             val script = context.assets.open("planner-core.js").bufferedReader().use { it.readText() }
             PlannerBridge(script = script, snapshot = snapshot, tracks = tracks, appTaskDone = done)
         }

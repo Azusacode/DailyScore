@@ -54,9 +54,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import com.dailyscore.app.data.CustomTrackRule
 import com.dailyscore.app.data.DSTime
 import com.dailyscore.app.data.DayRecordEntity
 import com.dailyscore.app.data.DayRepository
+import com.dailyscore.app.data.StatsTrackConfig
+import com.dailyscore.app.data.TrackDisplayConfig
+import com.dailyscore.app.data.TrackStatEntry
 import com.dailyscore.app.data.endAt
 import com.dailyscore.app.data.isAttendance
 import com.dailyscore.app.data.kind
@@ -95,26 +99,30 @@ private data class StatsSnapshot(
     val endDate: LocalDate,
     val axisTicks: List<LocalDate>,
     val points: List<ScorePoint>,
-    val trackStats: List<TrackStat>,
+    val trackStats: List<TrackStatEntry>,
+    val availableBuiltIn: List<Pair<String, String>>,
     val metrics: List<Metric>,
 )
 
-private val TRACK_ORDER = listOf("jt", "dk", "ip", "iw", "my")
+private val TRACK_ORDER = listOf("dk", "ip", "iw", "my")
 
 // ---------- 页面 ----------
 
 @Composable
 fun StatsScreen(repo: DayRepository, refreshTick: Int = 0) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var period by remember { mutableStateOf(StatsPeriod.Week) }
     var snapshot by remember { mutableStateOf<StatsSnapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var trackEditOpen by remember { mutableStateOf(false) }
+    var configTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(refreshTick, period) {
+    LaunchedEffect(refreshTick, period, configTick) {
         loading = true
         snapshot = null
         try {
-            snapshot = loadStats(repo, period)
+            snapshot = loadStats(context, repo, period)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -200,7 +208,12 @@ fun StatsScreen(repo: DayRepository, refreshTick: Int = 0) {
                 }
             } else {
                 item(key = "chart") { ScoreChartCard(snapshot = data) }
-                item(key = "tracks") { TrackBarsCard(stats = data.trackStats) }
+                item(key = "tracks") {
+                    TrackBarsCard(
+                        stats = data.trackStats,
+                        onEdit = { trackEditOpen = true },
+                    )
+                }
                 item(key = "metrics") { MetricsGrid(metrics = data.metrics) }
             }
         }
@@ -213,6 +226,20 @@ fun StatsScreen(repo: DayRepository, refreshTick: Int = 0) {
             title = { Text("统计加载失败") },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = { errorText = null }) { Text("好") } },
+        )
+    }
+
+    val currentBuiltIn = snapshot?.availableBuiltIn
+    if (trackEditOpen && currentBuiltIn != null) {
+        TrackConfigDialog(
+            availableBuiltIn = currentBuiltIn,
+            initial = StatsTrackConfig.load(context, currentBuiltIn.map { it.first }.toSet()),
+            onDismiss = { trackEditOpen = false },
+            onSave = { updated ->
+                StatsTrackConfig.save(context, updated)
+                trackEditOpen = false
+                configTick += 1
+            },
         )
     }
 }
@@ -382,31 +409,41 @@ private fun ScoreChartCard(snapshot: StatsSnapshot) {
 // ---------- 学习线完成率 ----------
 
 @Composable
-private fun TrackBarsCard(stats: List<TrackStat>) {
+private fun TrackBarsCard(
+    stats: List<TrackStatEntry>,
+    onEdit: () -> Unit,
+) {
     DsCard(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "学习任务完成率",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "学习任务完成率",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onEdit) {
+                Text("编辑")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         if (stats.isEmpty()) {
             Text(
-                text = "这段时间没有学习任务",
+                text = "未启用任何学习线，点右上角「编辑」勾选。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             stats.forEach { stat ->
+                val barColor = stat.colorHex?.let { Color(it) } ?: DsColors.trackColor(stat.id)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = trackTitle(stat.track),
+                        text = stat.title,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(72.dp),
+                        modifier = Modifier.width(76.dp),
                     )
                     Box(
                         modifier = Modifier
@@ -415,19 +452,19 @@ private fun TrackBarsCard(stats: List<TrackStat>) {
                             .clip(RoundedCornerShape(5.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                     ) {
-                        if (stat.rate > 0.0) {
+                        if (stat.total > 0 && stat.rate > 0.0) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(stat.rate.toFloat().coerceIn(0f, 1f))
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(DsColors.trackColor(stat.track)),
+                                    .background(barColor),
                             )
                         }
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = formatPercent(stat.done, stat.total),
+                        text = if (stat.total <= 0) "—" else formatPercent(stat.done, stat.total),
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -437,6 +474,118 @@ private fun TrackBarsCard(stats: List<TrackStat>) {
             }
         }
     }
+}
+
+@Composable
+private fun TrackConfigDialog(
+    availableBuiltIn: List<Pair<String, String>>,
+    initial: TrackDisplayConfig,
+    onDismiss: () -> Unit,
+    onSave: (TrackDisplayConfig) -> Unit,
+) {
+    var enabled by remember { mutableStateOf(initial.enabledBuiltIn) }
+    var customRules by remember { mutableStateOf(initial.customRules) }
+    var newName by remember { mutableStateOf("") }
+    var newKeywords by remember { mutableStateOf("") }
+    var newColor by remember { mutableStateOf(StatsTrackConfig.colorPresets.first().second) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("自定义学习任务分类") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("内置学习线", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                availableBuiltIn.forEach { (id, title) ->
+                    val checked = id in enabled
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(
+                            checked = checked,
+                            onCheckedChange = { isChecked ->
+                                enabled = if (isChecked) enabled + id else enabled - id
+                            },
+                        )
+                        Text(text = title, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                if (customRules.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("自定义分类", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    customRules.forEach { rule ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Color(rule.colorHex)),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(rule.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = rule.keywords.joinToString(" "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { customRules = customRules.filterNot { it.id == rule.id } }) {
+                                Text("删除", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Text("添加自定义分类", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                androidx.compose.material3.OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("分类名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = newKeywords,
+                    onValueChange = { newKeywords = it },
+                    label = { Text("关键词（空格分隔）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("颜色：", style = MaterialTheme.typography.labelSmall)
+                    StatsTrackConfig.colorPresets.forEach { (label, hex) ->
+                        TextButton(onClick = { newColor = hex }) {
+                            Text(
+                                text = if (newColor == hex) "● $label" else label,
+                                color = Color(hex),
+                                fontWeight = if (newColor == hex) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        val name = newName.trim()
+                        val kws = newKeywords.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        if (name.isNotEmpty() && kws.isNotEmpty()) {
+                            customRules = customRules + CustomTrackRule(name = name, keywords = kws, colorHex = newColor)
+                            newName = ""
+                            newKeywords = ""
+                        }
+                    },
+                    enabled = newName.isNotBlank() && newKeywords.isNotBlank(),
+                ) { Text("＋ 添加分类") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(TrackDisplayConfig(enabledBuiltIn = enabled, customRules = customRules)) }) {
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
 
 // ---------- 指标卡 ----------
@@ -488,11 +637,18 @@ private fun MetricCard(metric: Metric, modifier: Modifier = Modifier) {
 
 // ---------- 统计计算 ----------
 
-private suspend fun loadStats(repo: DayRepository, period: StatsPeriod): StatsSnapshot {
+private suspend fun loadStats(
+    context: android.content.Context,
+    repo: DayRepository,
+    period: StatsPeriod,
+): StatsSnapshot {
     // 在 LaunchedEffect（主线程协程）里被挂起调用，Room 的 suspend DAO 会自己切到 IO 线程。
     val today = LocalDate.now()
     val start = today.minusDays((period.days - 1).toLong())
     val rules = AppRules.default
+
+    val availableBuiltIn = StatsTrackConfig.availableBuiltInTracks(repo.currentTracksJson())
+    val trackConfig = StatsTrackConfig.load(context, availableBuiltIn.map { it.first }.toSet())
 
     val days: List<Pair<DayRecordEntity, LocalDate>> = repo.allDays()
         .mapNotNull { record ->
@@ -515,7 +671,7 @@ private suspend fun loadStats(repo: DayRepository, period: StatsPeriod): StatsSn
     }
 
     val points = ArrayList<ScorePoint>(days.size)
-    val trackTotals = LinkedHashMap<String, IntArray>() // [done, total]
+    val allItems = ArrayList<com.dailyscore.app.data.PlannedItemEntity>()
     var scoreSum = 0
     var attendanceTotal = 0
     var attendanceOnTime = 0
@@ -528,6 +684,7 @@ private suspend fun loadStats(repo: DayRepository, period: StatsPeriod): StatsSn
 
     for ((record, date) in days) {
         val items = repo.orderedItems(record)
+        allItems += items
         val total = record.finalScore ?: repo.score(record).score.total
         scoreSum += total
         points += ScorePoint(date = date, total = total, grade = DsColors.gradeForTotal(total))
@@ -544,13 +701,6 @@ private suspend fun loadStats(repo: DayRepository, period: StatsPeriod): StatsSn
                 ) {
                     attendanceOnTime += 1
                 }
-            }
-
-            if (item.kind == ItemKind.StudyTask) {
-                val track = item.track ?: "my"
-                val counter = trackTotals.getOrPut(track) { IntArray(2) }
-                counter[1] += 1
-                if (item.status == ItemStatus.Done) counter[0] += 1
             }
 
             if (item.status == ItemStatus.Done && item.kind != ItemKind.Notice) {
@@ -575,10 +725,7 @@ private suspend fun loadStats(repo: DayRepository, period: StatsPeriod): StatsSn
         }
     }
 
-    val trackStats = TRACK_ORDER.mapNotNull { track ->
-        val counter = trackTotals[track] ?: return@mapNotNull null
-        if (counter[1] <= 0) null else TrackStat(track = track, done = counter[0], total = counter[1])
-    }
+    val trackStats = StatsTrackConfig.computeStats(allItems, availableBuiltIn, trackConfig)
 
     val average = if (points.isEmpty()) 0.0 else scoreSum.toDouble() / points.size
     val focusHours = focusSeconds / 3600.0
@@ -622,6 +769,7 @@ private suspend fun loadStats(repo: DayRepository, period: StatsPeriod): StatsSn
         axisTicks = axisTicks,
         points = points,
         trackStats = trackStats,
+        availableBuiltIn = availableBuiltIn,
         metrics = metrics,
     )
 }

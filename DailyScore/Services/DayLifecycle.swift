@@ -42,6 +42,10 @@ enum DayLifecycle {
             if let old = result[taskId], old <= key { continue }
             result[taskId] = key
         }
+        // 设置里手动指定的英语单词进度（例如「还剩 134 天」）
+        for (taskId, key) in DSIeltsWords.manualTaskDone(calendar: calendar) where result[taskId] == nil {
+            result[taskId] = key
+        }
         return result
     }
 

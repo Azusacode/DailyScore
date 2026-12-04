@@ -138,6 +138,8 @@ fun TodayScreen(
     var showMorningConfirm by remember { mutableStateOf(false) }
     var editorOpen by remember { mutableStateOf(false) }
     var aiPlanOpen by remember { mutableStateOf(false) }
+    var aiInitialMode by remember { mutableStateOf(AIPlanMode.Plan) }
+    var aiInitialPrompt by remember { mutableStateOf<String?>(null) }
     var aiNoticeText by remember { mutableStateOf<String?>(null) }
     var editorItem by remember { mutableStateOf<PlannedItemEntity?>(null) }
     var focusItem by remember { mutableStateOf<PlannedItemEntity?>(null) }
@@ -145,8 +147,17 @@ fun TodayScreen(
     var giveUpTarget by remember { mutableStateOf<PlannedItemEntity?>(null) }
     var editorTutorial by remember { mutableStateOf(false) }
     var addRect by remember { mutableStateOf<Rect?>(null) }
+    var weekRect by remember { mutableStateOf<Rect?>(null) }
+    var aiRect by remember { mutableStateOf<Rect?>(null) }
+    var ieltsRect by remember { mutableStateOf<Rect?>(null) }
     var guideRect by remember { mutableStateOf<Rect?>(null) }
     var rootOrigin by remember { mutableStateOf(Rect.Zero) }
+    var ieltsProgress by remember { mutableStateOf<com.dailyscore.app.data.DSIeltsProgress?>(null) }
+    LaunchedEffect(state.items, state.day) {
+        ieltsProgress = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.dailyscore.app.data.DSIeltsWords.loadProgress(context, repo) }.getOrNull()
+        }
+    }
     val tutorialActive by tutorial.active.collectAsState()
     val tutorialStep by tutorial.step.collectAsState()
     val listState = rememberLazyListState()
@@ -288,9 +299,15 @@ fun TodayScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         TodayHeader(
-            onAiPlan = { aiPlanOpen = true },
+            onAiPlan = {
+                aiInitialMode = AIPlanMode.Plan
+                aiInitialPrompt = null
+                aiPlanOpen = true
+            },
             onAdd = { handleAdd() },
             onAddPositioned = { addRect = it },
+            onWeekPositioned = { weekRect = it },
+            onAiPositioned = { aiRect = it },
             onToggleWeek = { setWeekMode(true) },
         )
 
@@ -315,6 +332,20 @@ fun TodayScreen(
 
             item(key = "health") {
                 healthCard()
+            }
+
+            val ielts = ieltsProgress
+            if (ielts != null) {
+                val todayIeltsDone = state.items.any {
+                    it.itemId.startsWith("t:iw:") && it.status == ItemStatus.Done
+                }
+                item(key = "ielts") {
+                    IeltsProgressCard(
+                        progress = ielts,
+                        todayDone = todayIeltsDone,
+                        modifier = Modifier.onGloballyPositioned { ieltsRect = it.boundsInWindow() },
+                    )
+                }
             }
 
             if (day != null && day.planLockedAt == null) {
@@ -394,6 +425,12 @@ fun TodayScreen(
                             menuItemId = null
                             copyTarget = item
                         },
+                        onAiAdjust = {
+                            menuItemId = null
+                            aiInitialMode = AIPlanMode.Command
+                            aiInitialPrompt = "调整今天的「${item.title}」："
+                            aiPlanOpen = true
+                        },
                         onCheckIn = { run { repo.complete(item) } },
                         onStartFocus = {
                             run {
@@ -471,6 +508,12 @@ fun TodayScreen(
                             menuItemId = null
                             copyTarget = item
                         },
+                        onAiAdjust = {
+                            menuItemId = null
+                            aiInitialMode = AIPlanMode.Command
+                            aiInitialPrompt = "调整今天的「${item.title}」："
+                            aiPlanOpen = true
+                        },
                         onCheckIn = { run { repo.complete(item) } },
                         onStartFocus = {
                             run {
@@ -514,8 +557,12 @@ fun TodayScreen(
                 rootOrigin = rootOrigin,
                 addRect = addRect,
                 guideRect = guideRect,
+                weekRect = weekRect,
+                aiRect = aiRect,
+                ieltsRect = ieltsRect,
+                hasIelts = ieltsProgress != null,
                 onStart = { tutorial.welcomeAcknowledged() },
-                onNext = { tutorial.cardAcknowledged() },
+                onNext = { tutorial.next(hasIelts = ieltsProgress != null) },
                 onFinish = { tutorial.finish() },
                 onSkip = {
                     scope.launch {
@@ -545,10 +592,12 @@ fun TodayScreen(
         AIPlanDialog(
             repo = repo,
             today = now.toLocalDate(),
+            initialMode = aiInitialMode,
+            initialPrompt = aiInitialPrompt,
             onDismiss = { aiPlanOpen = false },
             onAdded = { added, skipped ->
                 onRefresh()
-                if (skipped > 0) {
+                if (skipped > 0 && aiInitialMode == AIPlanMode.Plan) {
                     aiNoticeText = "已添加 $added 项；另有 $skipped 项超过 21 天规划范围已跳过。"
                 }
             },
@@ -650,6 +699,8 @@ private fun TodayHeader(
     onAiPlan: () -> Unit,
     onAdd: () -> Unit,
     onAddPositioned: (Rect) -> Unit = {},
+    onWeekPositioned: (Rect) -> Unit = {},
+    onAiPositioned: (Rect) -> Unit = {},
     onToggleWeek: () -> Unit = {},
 ) {
     Row(
@@ -659,7 +710,9 @@ private fun TodayHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 左上角「日 / 周」切换（日视图时显示日历图标 +「周」）。
-        DayWeekSwitch(weekMode = false, onChange = { week -> if (week) onToggleWeek() })
+        Box(modifier = Modifier.onGloballyPositioned { onWeekPositioned(it.boundsInWindow()) }) {
+            DayWeekSwitch(weekMode = false, onChange = { week -> if (week) onToggleWeek() })
+        }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -673,7 +726,10 @@ private fun TodayHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TextButton(onClick = onAiPlan) {
+        TextButton(
+            onClick = onAiPlan,
+            modifier = Modifier.onGloballyPositioned { onAiPositioned(it.boundsInWindow()) },
+        ) {
             Text(text = "✨", fontWeight = FontWeight.SemiBold)
         }
         TextButton(
@@ -682,6 +738,47 @@ private fun TodayHeader(
         ) {
             Text(text = "＋ 添加", fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+@Composable
+private fun IeltsProgressCard(
+    progress: com.dailyscore.app.data.DSIeltsProgress,
+    todayDone: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    DsCard(modifier = modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "英语单词",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            if (todayDone) {
+                DsTag(text = "今天已完成 ✓", color = DsColors.success)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "第 ${progress.currentDay} 天 / 共 ${progress.totalDays} 天 · 今天 ${progress.dailyWords} 词 · 还剩 ${progress.remainingDays} 天",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { progress.fraction.toFloat().coerceIn(0f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp)),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "已背 ${progress.learnedWords} / ${progress.totalWords} 词",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -905,6 +1002,7 @@ private fun TimelineRow(
     onDelete: () -> Unit,
     onGiveUp: () -> Unit,
     onCopy: () -> Unit,
+    onAiAdjust: () -> Unit = {},
     onCheckIn: () -> Unit,
     onStartFocus: () -> Unit,
     onStopFocus: () -> Unit,
@@ -1190,6 +1288,12 @@ private fun TimelineRow(
                     text = { Text("复制到其他天…") },
                     onClick = onCopy,
                 )
+                if (item.status != ItemStatus.Done) {
+                    DropdownMenuItem(
+                        text = { Text("用 AI 调整…") },
+                        onClick = onAiAdjust,
+                    )
+                }
             }
             if (canGiveUp) {
                 DropdownMenuItem(

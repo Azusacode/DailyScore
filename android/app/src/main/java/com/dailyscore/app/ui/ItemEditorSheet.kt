@@ -256,7 +256,7 @@ fun ItemEditorSheet(
                     onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("名称") },
-                    placeholder = { Text("例如：考试A 听力练习") },
+                    placeholder = { Text("例如：英语听力练习") },
                     singleLine = true,
                     enabled = canEditContent,
                 )

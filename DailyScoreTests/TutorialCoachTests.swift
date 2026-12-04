@@ -104,3 +104,68 @@ struct TutorialCoachTests {
         #expect(cleaned == 1)
     }
 }
+
+// MARK: - 评分规则之后的说明页
+
+@MainActor
+struct TutorialGuideTests {
+    @Test func guideOrderWithIELTS() {
+        let guide = DSTutorialGuide()
+        let pages = DSTutorialPages.pages(hasIelts: true)
+
+        #expect(pages == [
+            .welcome, .tapAdd, .editForm, .card, .delete, .rules,
+            .calendar, .sparkle, .ielts
+        ])
+        #expect(guide.totalPages(hasIelts: true) == 9)
+        #expect(guide.pageIndex(of: .rules, hasIelts: true) == 5)
+        #expect(guide.pageIndex(of: .ielts, hasIelts: true) == 8)
+
+        // 前 6 步仍和 DSTutorialCoach 一一对应
+        #expect(guide.page(for: .welcome, hasIelts: true) == .welcome)
+        #expect(guide.page(for: .tapAdd, hasIelts: true) == .tapAdd)
+        #expect(guide.page(for: .editForm, hasIelts: true) == .editForm)
+        #expect(guide.page(for: .card, hasIelts: true) == .card)
+        #expect(guide.page(for: .delete, hasIelts: true) == .delete)
+
+        // 评分规则 → 日历 → ✨ → 英语单词 → 结束
+        #expect(guide.page(for: .rules, hasIelts: true) == .rules)
+        #expect(guide.advanceFromRules(hasIelts: true))
+        #expect(guide.page(for: .rules, hasIelts: true) == .calendar)
+        #expect(guide.advanceFromRules(hasIelts: true))
+        #expect(guide.page(for: .rules, hasIelts: true) == .sparkle)
+        #expect(guide.advanceFromRules(hasIelts: true))
+        #expect(guide.page(for: .rules, hasIelts: true) == .ielts)
+        #expect(!guide.advanceFromRules(hasIelts: true))
+        #expect(guide.page(for: .rules, hasIelts: true) == .ielts)
+    }
+
+    @Test func guideHidesIELTSPageWhenNoPlan() {
+        let guide = DSTutorialGuide()
+        #expect(DSTutorialPages.pages(hasIelts: false) == [
+            .welcome, .tapAdd, .editForm, .card, .delete, .rules,
+            .calendar, .sparkle
+        ])
+        #expect(guide.totalPages(hasIelts: false) == 8)
+
+        #expect(guide.page(for: .rules, hasIelts: false) == .rules)
+        #expect(guide.advanceFromRules(hasIelts: false))
+        #expect(guide.page(for: .rules, hasIelts: false) == .calendar)
+        #expect(guide.advanceFromRules(hasIelts: false))
+        #expect(guide.page(for: .rules, hasIelts: false) == .sparkle)
+        #expect(!guide.advanceFromRules(hasIelts: false))
+        #expect(guide.page(for: .rules, hasIelts: false) == .sparkle)
+    }
+
+    @Test func guideResetReturnsToRulesPage() {
+        let guide = DSTutorialGuide()
+        #expect(guide.advanceFromRules(hasIelts: true))
+        #expect(guide.advanceFromRules(hasIelts: true))
+        #expect(guide.advanceFromRules(hasIelts: true))
+        #expect(guide.page(for: .rules, hasIelts: true) == .ielts)
+
+        guide.reset()
+        #expect(guide.page(for: .rules, hasIelts: true) == .rules)
+        #expect(guide.pageIndex(of: .rules, hasIelts: true) == 5)
+    }
+}

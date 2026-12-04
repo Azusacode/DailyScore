@@ -181,6 +181,48 @@ object DeepSeekService {
         return drafts
     }
 
+    /**
+     * 会发送：这句话、今天日期、14 天内已有项目的编号 / 日期 / 时间 / 标题（不发地点、坐标、完成情况）。
+     * 结果只是预览，用户确认后由 DSAICommand.apply 执行。
+     */
+    suspend fun parseCommands(
+        context: Context,
+        text: String,
+        refs: List<DSAIItemRef>,
+        today: LocalDate = LocalDate.now(),
+    ): List<DSAICommand> {
+        val todayKey = today.toString()
+        val weekday = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[today.dayOfWeek.value - 1]
+        fun hm(dt: java.time.LocalDateTime?): String =
+            if (dt == null) "随时" else String.format(java.util.Locale.US, "%02d:%02d", dt.hour, dt.minute)
+        val list = refs.joinToString("\n") { r ->
+            val endPart = if (r.end == null) "" else hm(r.end)
+            "${r.ref} | ${r.date} | ${hm(r.start)}-$endPart | ${r.title}"
+        }
+        val system = """
+你根据用户的一句话修改日程。今天是 $todayKey（$weekday），一周从周一开始。
+已有项目（编号 | 日期 | 时间 | 标题）：
+${if (list.isEmpty()) "（没有）" else list}
+只输出 JSON 对象：{"actions": [ ... ]}，每个动作是下面之一：
+{"op":"add","date":"yyyy-MM-dd","title":"…","kind":"studyTask"|"weekly"|"gym"|"wordsTask","start":"HH:mm"或null,"end":"HH:mm"或null,"place":"school"|"home"|"office"|"library"|"cafe"|"gym"|"outdoor"|"any","weight":1到5}
+{"op":"delete","ref":"编号"}
+{"op":"move","ref":"编号","date":"yyyy-MM-dd"}
+{"op":"update","ref":"编号","title":可选,"start":"HH:mm"可选,"end":"HH:mm"可选,"place":可选,"weight":可选}
+规则：删除、移动、修改只能引用上面列出的编号，找不到对应项目就不要输出；重复的安排展开成每天一条；最多 60 条；
+不确定的不要猜。不要输出 JSON 以外的任何文字。
+        """.trimIndent()
+        val raw = chat(
+            context = context,
+            system = system,
+            user = text,
+            json = true,
+            maxTokens = 3000,
+        )
+        val commands = DSAICommand.parse(raw, refs, today)
+        if (commands.isEmpty()) throw DSAIException.badResponse()
+        return commands
+    }
+
     // MARK: 底层请求
 
     private suspend fun chat(

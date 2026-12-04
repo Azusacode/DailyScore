@@ -126,7 +126,11 @@ struct TodayView: View {
     @State private var showCompactHeader = false
     @State private var healthRefresh = 0
     @State private var copyTarget: PlannedItem?
-    @State private var showAIPlan = false
+    @State private var aiSheet: DSAISheetRequest?
+    @State private var tutorialGuide = DSTutorialGuide()
+    @State private var calendarButtonFrame: CGRect = .zero
+    @State private var ieltsProgress: DSIeltsProgress?
+    @State private var ieltsHasPlan = false
     @AppStorage("ds.todayMode") private var todayMode = "day"
 
     var body: some View {
@@ -149,6 +153,10 @@ struct TodayView: View {
                     )
 
                     HealthCardView(record: day, calendar: calendar, refreshToken: healthRefresh)
+
+                    if ieltsHasPlan, let ieltsProgress {
+                        ieltsCard(ieltsProgress, ordered: ordered, proxy: proxy)
+                    }
 
                     if !isLocked {
                         confirmButton
@@ -215,6 +223,9 @@ struct TodayView: View {
             .onChange(of: currentItemId(ordered)) { _, _ in
                 scrollToCurrent(proxy, ordered: ordered, scheduled: scheduled)
             }
+            .onChange(of: tutorialGuide.extraIndex) { _, _ in
+                scrollToTutorialIELTS(proxy, coach: coach)
+            }
         }
 
             floatingButtons
@@ -222,11 +233,14 @@ struct TodayView: View {
         .overlayPreferenceValue(DSTutorialAnchorKey.self) { anchors in
             if let coach, coach.isActive, coach.step != .editForm {
                 GeometryReader { proxy in
+                    let page = tutorialGuide.page(for: coach.step, hasIelts: ieltsHasPlan)
                     TutorialOverlay(
-                        coach: coach,
-                        highlight: highlightRect(anchors: anchors, proxy: proxy, step: coach.step),
+                        page: page,
+                        pageIndex: tutorialGuide.pageIndex(of: page, hasIelts: ieltsHasPlan),
+                        totalPages: tutorialGuide.totalPages(hasIelts: ieltsHasPlan),
+                        highlight: highlightRect(anchors: anchors, proxy: proxy, page: page),
                         onStart: { coach.welcomeAcknowledged() },
-                        onNext: { coach.cardAcknowledged() },
+                        onNext: { advanceTutorial(coach) },
                         onFinish: { coach.finish() },
                         onSkip: { coach.skip() }
                     )
@@ -280,6 +294,21 @@ struct TodayView: View {
                     Image(systemName: todayMode == "week" ? "list.bullet" : "calendar")
                 }
                 .accessibilityLabel(todayMode == "week" ? "切回日视图" : "切到周视图")
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { frame in
+                    calendarButtonFrame = frame
+                }
+                .overlay {
+                    // 导引的日历页：导航栏在遮罩之上，脉冲圈会被挡住，这里再画一圈。
+                    if isCalendarTutorialPage {
+                        Circle()
+                            .strokeBorder(DSTheme.accent, lineWidth: 3)
+                            .padding(-7)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
         .fullScreenCover(isPresented: Binding(
@@ -298,8 +327,19 @@ struct TodayView: View {
         .sheet(item: $copyTarget) { item in
             CopyToDaysView(item: item, calendar: calendar)
         }
-        .sheet(isPresented: $showAIPlan) {
-            AIPlanSheet(calendar: calendar, now: now)
+        .sheet(item: $aiSheet) { request in
+            AIPlanSheet(
+                calendar: calendar,
+                now: now,
+                startInAdjustMode: request.adjust,
+                prefill: request.prefill
+            )
+        }
+        .task { refreshIELTSProgress() }
+        .onChange(of: todayWordsStatus) { _, _ in refreshIELTSProgress() }
+        .onChange(of: coach?.step) { _, newValue in
+            // 重新开始（或从别处回到前面的步骤）时，评分规则之后的翻页也回到第一页。
+            if newValue != .rules { tutorialGuide.reset() }
         }
         .sensoryFeedback(.success, trigger: checkInFeedback)
         .sensoryFeedback(.warning, trigger: giveUpFeedback)
@@ -311,7 +351,7 @@ struct TodayView: View {
     private var floatingButtons: some View {
         HStack(spacing: DSTheme.Spacing.xs) {
             Button {
-                showAIPlan = true
+                aiSheet = DSAISheetRequest(adjust: false, prefill: "")
             } label: {
                 Image(systemName: "sparkles")
                     .font(.title3.weight(.semibold))
@@ -322,6 +362,9 @@ struct TodayView: View {
                     .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
             }
             .buttonStyle(.plain)
+            .anchorPreference(key: DSTutorialAnchorKey.self, value: .bounds) { anchor in
+                [DSTutorialAnchorID.sparkleButton: anchor]
+            }
             .accessibilityLabel("一句话规划")
 
             addButton
@@ -355,17 +398,134 @@ struct TodayView: View {
         editorMode = .add
     }
 
-    private func highlightRect(anchors: [String: Anchor<CGRect>], proxy: GeometryProxy, step: DSTutorialCoach.Step) -> CGRect? {
+    private func advanceTutorial(_ coach: DSTutorialCoach) {
+        switch coach.step {
+        case .welcome:
+            coach.welcomeAcknowledged()
+        case .card:
+            coach.cardAcknowledged()
+        case .rules:
+            // 评分规则之后的说明页：还有下一页就留在导引里，最后一页才收尾。
+            if !tutorialGuide.advanceFromRules(hasIelts: ieltsHasPlan) {
+                coach.finish()
+            }
+        case .tapAdd, .editForm, .delete:
+            break
+        }
+    }
+
+    private var isCalendarTutorialPage: Bool {
+        guard let coach, coach.isActive, coach.step == .rules else { return false }
+        return tutorialGuide.page(for: coach.step, hasIelts: ieltsHasPlan) == .calendar
+    }
+
+    private func highlightRect(
+        anchors: [String: Anchor<CGRect>],
+        proxy: GeometryProxy,
+        page: DSTutorialPage
+    ) -> CGRect? {
         let identifier: String?
-        switch step {
+        switch page {
         case .tapAdd: identifier = DSTutorialAnchorID.addButton
         case .card, .delete: identifier = DSTutorialAnchorID.guideCard
+        case .sparkle: identifier = DSTutorialAnchorID.sparkleButton
+        case .ielts: identifier = DSTutorialAnchorID.ieltsCard
         default: identifier = nil
         }
-        guard let identifier, let anchor = anchors[identifier] else { return nil }
-        // 换成屏幕坐标：遮罩铺满全屏（忽略安全区），和 TodayView 的坐标原点不同
-        let origin = proxy.frame(in: .global).origin
-        return proxy[anchor].offsetBy(dx: origin.x, dy: origin.y)
+        if let identifier, let anchor = anchors[identifier] {
+            // 换成屏幕坐标：遮罩铺满全屏（忽略安全区），和 TodayView 的坐标原点不同
+            let origin = proxy.frame(in: .global).origin
+            return proxy[anchor].offsetBy(dx: origin.x, dy: origin.y)
+        }
+        // 导航栏里的日历按钮收不到 anchorPreference，用 onGeometryChange 的屏幕坐标。
+        if page == .calendar, calendarButtonFrame.width > 0 {
+            return calendarButtonFrame
+        }
+        return nil
+    }
+
+    // MARK: 英语单词
+
+    private var todayWordsStatus: String? {
+        DayLifecycle.orderedItems(day)
+            .first { $0.itemId.hasPrefix("t:iw:") }?
+            .statusRaw
+    }
+
+    private func refreshIELTSProgress() {
+        let hasPlan = DSIeltsWords.hasPlan
+        if ieltsHasPlan != hasPlan { ieltsHasPlan = hasPlan }
+        guard hasPlan else {
+            if ieltsProgress != nil { ieltsProgress = nil }
+            return
+        }
+        let progress = DSIeltsWords.progress(context: context, calendar: calendar)
+        if ieltsProgress != progress { ieltsProgress = progress }
+    }
+
+    private func ieltsCard(
+        _ progress: DSIeltsProgress,
+        ordered: [PlannedItem],
+        proxy: ScrollViewProxy
+    ) -> some View {
+        let done = ordered.first { $0.itemId.hasPrefix("t:iw:") }?.status == .done
+        return Button {
+            scrollToIELTS(proxy)
+        } label: {
+            VStack(alignment: .leading, spacing: DSTheme.Spacing.xs) {
+                HStack(spacing: DSTheme.Spacing.xs) {
+                    Label("英语单词", systemImage: "textformat.abc")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    if done {
+                        Text("今天已完成 ✓")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DSTheme.monthClasses)
+                    }
+                }
+                Text("第 \(progress.currentDay) 天 / 共 \(progress.totalDays) 天 · 今天 \(progress.dailyWords) 词 · 还剩 \(progress.remainingDays) 天")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ProgressView(value: progress.fraction)
+                    .tint(DSTheme.trackColor("iw"))
+                Text("已背 \(progress.learnedWords) / \(progress.totalWords) 词")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(DSTheme.Spacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .dsCard(colorScheme)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("滚动到今天要背的单词任务")
+        .id("ielts.card")
+        .anchorPreference(key: DSTutorialAnchorKey.self, value: .bounds) { anchor in
+            [DSTutorialAnchorID.ieltsCard: anchor]
+        }
+    }
+
+    private func scrollToIELTS(_ proxy: ScrollViewProxy) {
+        guard let item = DayLifecycle.orderedItems(day).first(where: { $0.itemId.hasPrefix("t:iw:") }) else {
+            return
+        }
+        let section = "section.\(item.start == nil ? "随时" : "时间轴")"
+        proxy.scrollTo(section, anchor: .center)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation { proxy.scrollTo(item.itemId, anchor: .center) }
+        }
+    }
+
+    private func scrollToTutorialIELTS(_ proxy: ScrollViewProxy, coach: DSTutorialCoach?) {
+        guard let coach, coach.isActive, coach.step == .rules,
+              tutorialGuide.page(for: coach.step, hasIelts: ieltsHasPlan) == .ielts else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation { proxy.scrollTo("ielts.card", anchor: .center) }
+        }
     }
 
     // MARK: 顶部
@@ -519,6 +679,13 @@ struct TodayView: View {
                 Label("编辑", systemImage: "pencil")
             }
         }
+        if item.kind != .notice, !DayLifecycle.isTutorial(item) {
+            Button {
+                aiSheet = DSAISheetRequest(adjust: true, prefill: "把「\(item.title)」")
+            } label: {
+                Label("用 AI 调整…", systemImage: "sparkles")
+            }
+        }
         if actions.contains(.delete) {
             Button(role: .destructive) {
                 delete(item)
@@ -560,7 +727,11 @@ struct TodayView: View {
         do {
             let wasGuide = DayLifecycle.isTutorial(item)   // 删除前先记下：已删除的 SwiftData 对象不能再读属性
             try DayLifecycle.deleteItem(item, from: day, context: context, calendar: calendar)
-            if wasGuide { coach?.didDeleteGuideItem() }
+            if wasGuide, let coach {
+                // 兜底：还没到「左滑删除」这一步就删掉了，直接推进到评分规则。
+                if coach.step == .card { coach.cardAcknowledged() }
+                coach.didDeleteGuideItem()
+            }
         } catch {
             errorText = error.localizedDescription
         }
@@ -644,6 +815,14 @@ private struct DSCompactScoreBar: View {
         .background(.bar)
         .accessibilityElement(children: .combine)
     }
+}
+
+// MARK: - 一句话调整入口
+
+private struct DSAISheetRequest: Identifiable {
+    let id = UUID()
+    var adjust: Bool
+    var prefill: String
 }
 
 // MARK: - 预览

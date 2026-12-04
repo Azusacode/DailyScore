@@ -17,7 +17,7 @@ object Tutorial {
 }
 
 enum class TutorialStep {
-    Welcome, TapAdd, EditForm, Card, Delete, Rules
+    Welcome, TapAdd, EditForm, Card, Delete, Rules, Calendar, AiPlan, Ielts
 }
 
 interface TutorialStore {
@@ -81,6 +81,19 @@ class TutorialController(private val store: TutorialStore) {
 
     fun didDeleteGuideItem() {
         if (_active.value && _step.value == TutorialStep.Delete) _step.value = TutorialStep.Rules
+    }
+
+    /** 各「下一步」说明页推进：Card → Delete，Rules → Calendar → AiPlan → (Ielts?) → 完成。 */
+    fun next(hasIelts: Boolean = false) {
+        if (!_active.value) return
+        when (_step.value) {
+            TutorialStep.Card -> _step.value = TutorialStep.Delete
+            TutorialStep.Rules -> _step.value = TutorialStep.Calendar
+            TutorialStep.Calendar -> _step.value = TutorialStep.AiPlan
+            TutorialStep.AiPlan -> if (hasIelts) _step.value = TutorialStep.Ielts else finish()
+            TutorialStep.Ielts -> finish()
+            else -> Unit
+        }
     }
 
     fun finish() {

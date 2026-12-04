@@ -98,6 +98,8 @@ fun DayPlanView(
     var copyTarget by remember { mutableStateOf<PlannedItemEntity?>(null) }
     var moveTarget by remember { mutableStateOf<PlannedItemEntity?>(null) }
     var aiPlanOpen by remember { mutableStateOf(false) }
+    var aiInitialMode by remember { mutableStateOf(AIPlanMode.Plan) }
+    var aiInitialPrompt by remember { mutableStateOf<String?>(null) }
     var menuItemId by remember { mutableStateOf<Long?>(null) }
     var deleteTarget by remember { mutableStateOf<PlannedItemEntity?>(null) }
 
@@ -166,7 +168,11 @@ fun DayPlanView(
                 DayRoleTag(role, record)
             }
             if (canPlan) {
-                TextButton(onClick = { aiPlanOpen = true }) {
+                TextButton(onClick = {
+                    aiInitialMode = AIPlanMode.Plan
+                    aiInitialPrompt = null
+                    aiPlanOpen = true
+                }) {
                     Text("✨", fontWeight = FontWeight.SemiBold)
                 }
                 TextButton(onClick = {
@@ -319,6 +325,12 @@ fun DayPlanView(
                                 menuItemId = null
                                 moveTarget = item
                             },
+                            onAiAdjust = {
+                                menuItemId = null
+                                aiInitialMode = AIPlanMode.Command
+                                aiInitialPrompt = "调整 ${activeDate.monthValue}/${activeDate.dayOfMonth} 的「${item.title}」："
+                                aiPlanOpen = true
+                            },
                             onDelete = {
                                 menuItemId = null
                                 deleteTarget = item
@@ -413,6 +425,8 @@ fun DayPlanView(
             repo = repo,
             today = today,
             initialHintDate = activeDate,
+            initialMode = aiInitialMode,
+            initialPrompt = aiInitialPrompt,
             onDismiss = { aiPlanOpen = false },
             onAdded = { _, _ -> reload() },
         )
@@ -472,6 +486,7 @@ private fun DayPlanItemRow(
     onEdit: () -> Unit,
     onCopy: () -> Unit,
     onMove: () -> Unit,
+    onAiAdjust: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -572,6 +587,9 @@ private fun DayPlanItemRow(
             }
             if (canMove) {
                 DropdownMenuItem(text = { Text("移到其他天…") }, onClick = onMove)
+            }
+            if (canCopy) {
+                DropdownMenuItem(text = { Text("用 AI 调整…") }, onClick = onAiAdjust)
             }
             if (canDelete) {
                 DropdownMenuItem(

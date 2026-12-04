@@ -186,6 +186,42 @@ enum DeepSeekService {
         return drafts
     }
 
+    // MARK: 一句话操作已有计划（添加 / 删除 / 移动 / 修改）
+
+    /// 会发送：这句话、今天日期、14 天内已有项目的编号 / 日期 / 时间 / 标题 / 类型（不发地点、坐标、完成情况）。
+    /// 结果只是预览，用户确认后由 DayLifecycle.applyAI 执行。
+    static func parseCommands(_ text: String, refs: [DSAIItemRef], today: Date, calendar: Calendar) async throws -> [DSAICommand] {
+        let c = calendar.dateComponents([.year, .month, .day], from: today)
+        let todayKey = String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        let weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][calendar.component(.weekday, from: today) - 1]
+        let hm = { (d: Date?) -> String in
+            guard let d else { return "随时" }
+            let x = calendar.dateComponents([.hour, .minute], from: d)
+            return String(format: "%02d:%02d", x.hour ?? 0, x.minute ?? 0)
+        }
+        let list = refs.map { r -> String in
+            let x = calendar.dateComponents([.year, .month, .day], from: r.date)
+            let day = String(format: "%04d-%02d-%02d", x.year ?? 0, x.month ?? 0, x.day ?? 0)
+            return "\(r.ref) | \(day) | \(hm(r.start))-\(r.end == nil ? "" : hm(r.end)) | \(r.title)"
+        }.joined(separator: "\n")
+        let system = """
+        你根据用户的一句话修改日程。今天是 \(todayKey)（\(weekday)），一周从周一开始。
+        已有项目（编号 | 日期 | 时间 | 标题）：
+        \(list.isEmpty ? "（没有）" : list)
+        只输出 JSON 对象：{"actions": [ ... ]}，每个动作是下面之一：
+        {"op":"add","date":"yyyy-MM-dd","title":"…","kind":"studyTask"|"weekly"|"gym"|"wordsTask","start":"HH:mm"或null,"end":"HH:mm"或null,"place":"school"|"home"|"office"|"library"|"cafe"|"gym"|"outdoor"|"any","weight":1到5}
+        {"op":"delete","ref":"编号"}
+        {"op":"move","ref":"编号","date":"yyyy-MM-dd"}
+        {"op":"update","ref":"编号","title":可选,"start":"HH:mm"可选,"end":"HH:mm"可选,"place":可选,"weight":可选}
+        规则：删除、移动、修改只能引用上面列出的编号，找不到对应项目就不要输出；重复的安排展开成每天一条；最多 60 条；
+        不确定的不要猜。不要输出 JSON 以外的任何文字。
+        """
+        let raw = try await chat(system: system, user: text, json: true, maxTokens: 3000)
+        let commands = DSAICommand.parse(raw, refs: refs, today: today, calendar: calendar)
+        guard !commands.isEmpty else { throw DSAIError.badResponse }
+        return commands
+    }
+
     // MARK: 底层请求
 
     private static func chat(system: String, user: String, json: Bool, maxTokens: Int) async throws -> String {

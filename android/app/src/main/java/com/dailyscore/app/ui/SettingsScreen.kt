@@ -61,6 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.dailyscore.app.ai.DeepSeekService
+import com.dailyscore.app.data.DSIeltsProgress
+import com.dailyscore.app.data.DSIeltsWords
 import com.dailyscore.app.data.DayPlanning
 import com.dailyscore.app.data.DayRepository
 import com.dailyscore.app.data.SavedPlaceEntity
@@ -96,6 +98,8 @@ fun SettingsScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var showRules by rememberSaveable { mutableStateOf(false) }
     var editingPlace by remember { mutableStateOf<PlaceKind?>(null) }
+    var ieltsProgress by remember { mutableStateOf<DSIeltsProgress?>(null) }
+    var ieltsBusy by remember { mutableStateOf(false) }
 
     LaunchedEffect(refreshTick) {
         try {
@@ -106,6 +110,7 @@ fun SettingsScreen(
             errorText = e.message ?: "读取地点失败"
         }
         importedDate = repo.importedSnapshotDate()
+        ieltsProgress = runCatching { DSIeltsWords.loadProgress(context, repo) }.getOrNull()
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -240,6 +245,31 @@ fun SettingsScreen(
             }
 
             item(key = "health-slot") { healthSection() }
+
+            // ---------- 英语单词 ----------
+            val ielts = ieltsProgress
+            if (ielts != null && ielts.dailyWords > 0) {
+                item(key = "ielts-title") { DsSectionTitle("英语单词") }
+                item(key = "ielts-section") {
+                    IeltsSettingsSection(
+                        progress = ielts,
+                        busy = ieltsBusy,
+                        onSetDay = { newDay ->
+                            if (ieltsBusy) return@IeltsSettingsSection
+                            ieltsBusy = true
+                            scope.launch {
+                                try {
+                                    DSIeltsWords.setCurrentDay(context, repo, newDay)
+                                    ieltsProgress = DSIeltsWords.loadProgress(context, repo)
+                                    onDataChanged()
+                                } finally {
+                                    ieltsBusy = false
+                                }
+                            }
+                        },
+                    )
+                }
+            }
 
             // ---------- AI ----------
             item(key = "ai-title") { DsSectionTitle("AI（DeepSeek）") }
@@ -543,6 +573,46 @@ private fun PlaceEditorDialog(
 private fun coordinateText(latitude: Double, longitude: Double): String {
     if (latitude == 0.0 && longitude == 0.0) return "未设置（点下方按钮获取）"
     return String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
+}
+
+@Composable
+private fun IeltsSettingsSection(
+    progress: DSIeltsProgress,
+    busy: Boolean,
+    onSetDay: (Int) -> Unit,
+) {
+    DsCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "今天是第几天", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = "共 ${progress.totalDays} 天 · 每天 ${progress.dailyWords} 词 · 还剩 ${progress.remainingDays} 天",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(
+                onClick = { onSetDay((progress.currentDay - 1).coerceAtLeast(1)) },
+                enabled = !busy && progress.currentDay > 1,
+            ) { Text("−") }
+            Text(
+                text = "第 ${progress.currentDay} 天",
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(
+                onClick = { onSetDay((progress.currentDay + 1).coerceAtMost(progress.totalDays)) },
+                enabled = !busy && progress.currentDay < progress.totalDays,
+            ) { Text("＋") }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "修改后会自动重排今天（未锁定时）和以后的英语单词计划。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

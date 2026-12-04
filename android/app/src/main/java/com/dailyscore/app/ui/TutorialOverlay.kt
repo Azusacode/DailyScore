@@ -46,6 +46,10 @@ fun TutorialOverlay(
     rootOrigin: Rect,
     addRect: Rect?,
     guideRect: Rect?,
+    weekRect: Rect? = null,
+    aiRect: Rect? = null,
+    ieltsRect: Rect? = null,
+    hasIelts: Boolean = false,
     onStart: () -> Unit,
     onNext: () -> Unit,
     onFinish: () -> Unit,
@@ -55,6 +59,9 @@ fun TutorialOverlay(
     val highlight = when (step) {
         TutorialStep.TapAdd -> addRect
         TutorialStep.Card, TutorialStep.Delete -> guideRect
+        TutorialStep.Calendar -> weekRect
+        TutorialStep.AiPlan -> aiRect
+        TutorialStep.Ielts -> ieltsRect
         else -> null
     }
     val hole = highlight?.let {
@@ -127,14 +134,14 @@ fun TutorialOverlay(
                 maxWidth = maxWidthDp,
             )
             TutorialStep.Card -> Bubble(
-                text = "这是你的项目卡片。做完后点「完成」打卡（这次先不用点）；点卡片可以修改内容。",
+                text = "这是你的项目卡片。做完后点「完成」打卡（这次先不用点）；点卡片可以修改内容，向右滑可以编辑。",
                 actionTitle = "下一步",
                 onAction = onNext,
                 top = bubbleTop(),
                 maxWidth = maxWidthDp,
             )
             TutorialStep.Delete -> Bubble(
-                text = "不需要的项目可以删掉：长按这张卡片 → 删除（或点开卡片，在编辑页里删除）。",
+                text = "把这张卡片向左滑：滑过一半会被吸过去，松手就删除；没过一半会弹回来。",
                 actionTitle = null,
                 onAction = null,
                 top = bubbleTop(),
@@ -143,8 +150,29 @@ fun TutorialOverlay(
             TutorialStep.Rules -> CenterCard(
                 title = "记住：早上确认计划（锁定）之前，项目可以随便删；",
                 body = "锁定后正式项目不能删，只能「放弃」，这一项计 0 分。",
+                actionTitle = "下一步",
+                onAction = onNext,
+            )
+            TutorialStep.Calendar -> Bubble(
+                text = "点这里可以切到周视图或月视图：查看未来安排，不同颜色代表考试、假日、课程和打工。",
+                actionTitle = "下一步",
+                onAction = onNext,
+                top = bubbleTop(),
+                maxWidth = maxWidthDp,
+            )
+            TutorialStep.AiPlan -> Bubble(
+                text = "点「✨」可以用一句话安排、删除或调整计划；需要先在「设置 → AI」填写 Key。",
+                actionTitle = if (hasIelts) "下一步" else "完成",
+                onAction = onNext,
+                top = bubbleTop(),
+                maxWidth = maxWidthDp,
+            )
+            TutorialStep.Ielts -> Bubble(
+                text = "这里显示英语单词进度，可以在「设置 → 英语单词」里调整今天是第几天。",
                 actionTitle = "完成",
                 onAction = onFinish,
+                top = bubbleTop(),
+                maxWidth = maxWidthDp,
             )
             TutorialStep.EditForm -> Unit
         }
