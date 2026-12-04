@@ -192,14 +192,16 @@ struct TodayView: View {
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y
             } action: { _, newValue in
-                let compact = newValue > 24
+                // 留一段回差：在临界位置附近来回滚动时不会反复出现、消失
+                let compact = showCompactHeader ? newValue > 8 : newValue > 40
                 if compact != showCompactHeader {
                     withAnimation(.snappy(duration: 0.2)) {
                         showCompactHeader = compact
                     }
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
+            // 浮在内容上面，不改内容的边距（之前用 safeAreaInset，出现时整页内容会被往下推一下）
+            .overlay(alignment: .top) {
                 if showCompactHeader {
                     DSCompactScoreBar(score: score)
                         .transition(.move(edge: .top).combined(with: .opacity))
@@ -357,9 +359,8 @@ struct TodayView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(DSTheme.accent)
                     .frame(width: 42, height: 42)
-                    .background(.regularMaterial, in: Circle())
+                    .background(Circle().fill(.regularMaterial).shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3))
                     .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
             }
             .buttonStyle(.plain)
             .anchorPreference(key: DSTutorialAnchorKey.self, value: .bounds) { anchor in
@@ -380,9 +381,8 @@ struct TodayView: View {
             Image(systemName: "plus")
                 .font(.title3.weight(.semibold))
                 .frame(width: 42, height: 42)
-                .background(.regularMaterial, in: Circle())
+                .background(Circle().fill(.regularMaterial).shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3))
                 .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
-                .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
         }
         .buttonStyle(.plain)
         .anchorPreference(key: DSTutorialAnchorKey.self, value: .bounds) { anchor in
@@ -627,7 +627,8 @@ struct TodayView: View {
         in ordered: [PlannedItem],
         entries: [String: ItemScore]
     ) -> some View {
-        ItemRowView(
+        let actions = swipeActions(for: item)
+        return ItemRowView(
             item: item,
             entry: entries[item.itemId],
             now: now,
@@ -657,8 +658,8 @@ struct TodayView: View {
         )
         .dsSwipeActions(
             deleteTitle: DayLifecycle.isCustom(item) || DayLifecycle.isTutorial(item) ? "删除" : "不计入",
-            onEdit: swipeActions(for: item).contains(.edit) ? { editorMode = .edit(item) } : nil,
-            onDelete: swipeActions(for: item).contains(.delete) ? { delete(item) } : nil
+            onEdit: actions.contains(.edit) ? { editorMode = .edit(item) } : nil,
+            onDelete: actions.contains(.delete) ? { delete(item) } : nil
         )
         .id(item.itemId)
         .anchorPreference(key: DSTutorialAnchorKey.self, value: .bounds) { anchor in

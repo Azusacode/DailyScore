@@ -48,10 +48,11 @@ struct ItemRowView: View {
             .padding(.vertical, 12)
         }
         .background(
+            // 阴影只画在背景形状上：加在整张卡片上会按文字、按钮的轮廓每帧重算，滚动时卡顿
             RoundedRectangle(cornerRadius: 16)
                 .fill(isCurrent ? DSTheme.accent.opacity(0.08) : DSTheme.cardFill)
+                .shadow(color: DSTheme.cardShadow(colorScheme), radius: 6, x: 0, y: 2)
         )
-        .shadow(color: DSTheme.cardShadow(colorScheme), radius: 6, x: 0, y: 2)
         .padding(.leading, indent ? 12 : 0)
         .opacity(item.status == .done ? 0.6 : (isSkipped ? 0.55 : 1))
         .contentShape(Rectangle())

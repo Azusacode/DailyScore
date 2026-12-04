@@ -7,6 +7,7 @@
 // - 手势被滚动视图中途抢走时也会复位，不会卡在半路
 // 今天页用的是 ScrollView + LazyVStack（不是 List），系统的 swipeActions 用不了，所以自己做。
 import SwiftUI
+import UIKit
 
 /// 滑动的纯计算（方便测试）
 enum DSSwipeMath {
@@ -41,9 +42,7 @@ struct DSSwipeActions: ViewModifier {
 
     @State private var offset: CGFloat = 0
     @State private var restOffset: CGFloat = 0
-    @State private var horizontal: Bool?
     @State private var width: CGFloat = 360
-    @GestureState private var dragging = false
 
     private let revealWidth: CGFloat = 84
 
@@ -64,53 +63,28 @@ struct DSSwipeActions: ViewModifier {
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 200) }
-                .simultaneousGesture(drag)
-                .onChange(of: dragging) { _, isDragging in
-                    guard !isDragging else { return }
-                    // 手势被滚动视图抢走时没有 onEnded：等这一轮事件处理完，onEnded 没来过才兜底复位
-                    DispatchQueue.main.async {
-                        guard horizontal == true else { return }
-                        horizontal = nil
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                            if abs(offset) >= revealWidth * 0.6 && abs(offset) < width / 2 {
-                                offset = offset < 0 ? -revealWidth : revealWidth
-                                restOffset = offset
-                            } else {
-                                close()
-                            }
-                        }
-                    }
-                }
+                // UIKit 的横向拖动识别器：只在明显横着拖时才开始，上下滑动完全交给列表，不再和滚动抢手势
+                .gesture(DSHorizontalPan(onChanged: dragChanged, onEnded: dragEnded))
                 .sensoryFeedback(.impact(weight: .medium), trigger: abs(offset) >= width / 2)
         }
     }
 
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .updating($dragging) { _, state, _ in state = true }
-            .onChanged { value in
-                if horizontal == nil {
-                    horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.2
-                }
-                guard horizontal == true else { return }
-                var x = restOffset + value.translation.width
-                if onEdit == nil { x = min(x, 0) }
-                if onDelete == nil { x = max(x, 0) }
-                let target = DSSwipeMath.displayed(translation: x, width: width, reveal: revealWidth)
-                // 跨过一半的那一下用弹簧动画「吸」过去，其余时间跟手
-                if (abs(target) >= width) != (abs(offset) >= width) {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { offset = target }
-                } else {
-                    offset = target
-                }
-            }
-            .onEnded { value in
-                guard horizontal == true else { return }
-                let raw = restOffset + value.translation.width
-                let predicted = restOffset + value.predictedEndTranslation.width
-                settle(translation: raw, predicted: predicted)
-                horizontal = nil
-            }
+    private func dragChanged(_ translation: CGFloat) {
+        var x = restOffset + translation
+        if onEdit == nil { x = min(x, 0) }
+        if onDelete == nil { x = max(x, 0) }
+        let target = DSSwipeMath.displayed(translation: x, width: width, reveal: revealWidth)
+        // 跨过一半的那一下用弹簧动画「吸」过去，其余时间跟手
+        if (abs(target) >= width) != (abs(offset) >= width) {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { offset = target }
+        } else {
+            offset = target
+        }
+    }
+
+    private func dragEnded(_ translation: CGFloat, _ velocity: CGFloat) {
+        // 按松手速度预测落点（约 0.2 秒的惯性），被系统取消时 velocity 传 0
+        settle(translation: restOffset + translation, predicted: restOffset + translation + velocity * 0.2)
     }
 
     private func settle(translation raw: CGFloat, predicted: CGFloat) {
@@ -175,5 +149,63 @@ extension View {
     /// 邮件式滑动：左滑删除、右滑编辑。传 nil 表示这一项没有对应操作。
     func dsSwipeActions(deleteTitle: String = "删除", onEdit: (() -> Void)?, onDelete: (() -> Void)?) -> some View {
         modifier(DSSwipeActions(deleteTitle: deleteTitle, onEdit: onEdit, onDelete: onDelete))
+    }
+}
+
+/// 只识别横向拖动的 UIKit 手势：开始时横向速度明显大于纵向才启动，否则直接失败，让列表滚动。
+/// 位移用窗口坐标，卡片跟着手指移动也不影响计算。
+struct DSHorizontalPan: UIGestureRecognizerRepresentable {
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        pan.maximumNumberOfTouches = 1
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let x = recognizer.translation(in: nil).x
+        switch recognizer.state {
+        case .began:
+            // 横向拖动成立：让列表这一次的拖动作废，不然列表会跟着上下晃
+            if let scrollPan = context.coordinator.scrollPan, scrollPan.isEnabled {
+                scrollPan.isEnabled = false
+                scrollPan.isEnabled = true
+            }
+            onChanged(x)
+        case .changed:
+            onChanged(x)
+        case .ended:
+            onEnded(x, recognizer.velocity(in: nil).x)
+        case .cancelled, .failed:
+            onEnded(x, 0)
+        default:
+            break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// 外面列表的拖动识别器（第一次同时识别时记下）
+        weak var scrollPan: UIGestureRecognizer?
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: nil)
+            return abs(v.x) > abs(v.y) * 1.2
+        }
+
+        /// 和列表的拖动同时识别：横向时由我们接管（began 里取消列表），竖向时我们根本不开始
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            if other.view is UIScrollView, other is UIPanGestureRecognizer {
+                scrollPan = other
+                return true
+            }
+            return false
+        }
     }
 }

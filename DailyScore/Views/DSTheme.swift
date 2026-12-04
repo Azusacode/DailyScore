@@ -71,7 +71,11 @@ enum DSTheme {
 extension View {
     /// 统一的卡片外观：18 圆角、无边框、淡阴影。
     func dsCard(_ scheme: ColorScheme) -> some View {
-        background(DSTheme.cardFill, in: RoundedRectangle(cornerRadius: DSTheme.Radius.card))
-            .shadow(color: DSTheme.cardShadow(scheme), radius: 8, x: 0, y: 3)
+        // 阴影只画在背景形状上，不让整张卡片（文字、图表）参与阴影计算，滚动更顺
+        background(
+            RoundedRectangle(cornerRadius: DSTheme.Radius.card)
+                .fill(DSTheme.cardFill)
+                .shadow(color: DSTheme.cardShadow(scheme), radius: 8, x: 0, y: 3)
+        )
     }
 }
