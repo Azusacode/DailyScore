@@ -1,0 +1,14 @@
+.DS_Store
+xcuserdata/
+build/
+DerivedData/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+keystore.properties
+android/.kotlin/
+*.apk
+*.aab

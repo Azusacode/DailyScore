@@ -1,0 +1,681 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		DS0000000000000000000501 /* DailyScoreWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DS0000000000000000000014 /* DailyScoreWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DS0000000000000000000502 /* DailyScoreWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = DS0000000000000000000015 /* DailyScoreWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DS0000000000000000000301 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DS0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DS0000000000000000000100;
+			remoteInfo = DailyScore;
+		};
+		DS0000000000000000000303 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DS0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DS0000000000000000000400;
+			remoteInfo = DailyScoreWidget;
+		};
+		DS0000000000000000000305 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DS0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DS0000000000000000000600;
+			remoteInfo = DailyScoreWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DS0000000000000000000104 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DS0000000000000000000501 /* DailyScoreWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000105 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				DS0000000000000000000502 /* DailyScoreWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		DS0000000000000000000011 /* DailyScore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DailyScore.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DS0000000000000000000012 /* DailyScoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DailyScoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DS0000000000000000000013 /* DailyScore-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "DailyScore-Info.plist"; sourceTree = "<group>"; };
+		DS0000000000000000000014 /* DailyScoreWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DailyScoreWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DS0000000000000000000015 /* DailyScoreWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DailyScoreWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		DS0000000000000000000021 /* DailyScore */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DailyScore;
+			sourceTree = "<group>";
+		};
+		DS0000000000000000000022 /* DailyScoreTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DailyScoreTests;
+			sourceTree = "<group>";
+		};
+		DS0000000000000000000023 /* DailyScoreWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DailyScoreWidget;
+			sourceTree = "<group>";
+		};
+		DS0000000000000000000024 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		DS0000000000000000000025 /* DailyScoreWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DailyScoreWatch;
+			sourceTree = "<group>";
+		};
+		DS0000000000000000000026 /* WatchShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WatchShared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DS0000000000000000000102 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000202 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000402 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000602 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		DS0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				DS0000000000000000000013 /* DailyScore-Info.plist */,
+				DS0000000000000000000021 /* DailyScore */,
+				DS0000000000000000000022 /* DailyScoreTests */,
+				DS0000000000000000000023 /* DailyScoreWidget */,
+				DS0000000000000000000024 /* Shared */,
+				DS0000000000000000000025 /* DailyScoreWatch */,
+				DS0000000000000000000026 /* WatchShared */,
+				DS0000000000000000000010 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DS0000000000000000000010 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DS0000000000000000000011 /* DailyScore.app */,
+				DS0000000000000000000012 /* DailyScoreTests.xctest */,
+				DS0000000000000000000014 /* DailyScoreWidget.appex */,
+				DS0000000000000000000015 /* DailyScoreWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DS0000000000000000000100 /* DailyScore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DS0000000000000000000110 /* Build configuration list for PBXNativeTarget "DailyScore" */;
+			buildPhases = (
+				DS0000000000000000000101 /* Sources */,
+				DS0000000000000000000102 /* Frameworks */,
+				DS0000000000000000000103 /* Resources */,
+				DS0000000000000000000104 /* Embed Foundation Extensions */,
+				DS0000000000000000000105 /* Embed Watch Content */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DS0000000000000000000304 /* PBXTargetDependency */,
+				DS0000000000000000000306 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				DS0000000000000000000021 /* DailyScore */,
+				DS0000000000000000000024 /* Shared */,
+				DS0000000000000000000026 /* WatchShared */,
+			);
+			name = DailyScore;
+			productName = DailyScore;
+			productReference = DS0000000000000000000011 /* DailyScore.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DS0000000000000000000200 /* DailyScoreTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DS0000000000000000000210 /* Build configuration list for PBXNativeTarget "DailyScoreTests" */;
+			buildPhases = (
+				DS0000000000000000000201 /* Sources */,
+				DS0000000000000000000202 /* Frameworks */,
+				DS0000000000000000000203 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DS0000000000000000000302 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				DS0000000000000000000022 /* DailyScoreTests */,
+			);
+			name = DailyScoreTests;
+			productName = DailyScoreTests;
+			productReference = DS0000000000000000000012 /* DailyScoreTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		DS0000000000000000000400 /* DailyScoreWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DS0000000000000000000410 /* Build configuration list for PBXNativeTarget "DailyScoreWidget" */;
+			buildPhases = (
+				DS0000000000000000000401 /* Sources */,
+				DS0000000000000000000402 /* Frameworks */,
+				DS0000000000000000000403 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DS0000000000000000000023 /* DailyScoreWidget */,
+				DS0000000000000000000024 /* Shared */,
+			);
+			name = DailyScoreWidget;
+			productName = DailyScoreWidget;
+			productReference = DS0000000000000000000014 /* DailyScoreWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		DS0000000000000000000600 /* DailyScoreWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DS0000000000000000000610 /* Build configuration list for PBXNativeTarget "DailyScoreWatch" */;
+			buildPhases = (
+				DS0000000000000000000601 /* Sources */,
+				DS0000000000000000000602 /* Frameworks */,
+				DS0000000000000000000603 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DS0000000000000000000025 /* DailyScoreWatch */,
+				DS0000000000000000000026 /* WatchShared */,
+			);
+			name = DailyScoreWatch;
+			productName = DailyScoreWatch;
+			productReference = DS0000000000000000000015 /* DailyScoreWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DS0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					DS0000000000000000000100 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					DS0000000000000000000200 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = DS0000000000000000000100;
+					};
+					DS0000000000000000000400 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					DS0000000000000000000600 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = DS0000000000000000000003 /* Build configuration list for PBXProject "DailyScore" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = DS0000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = DS0000000000000000000010 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DS0000000000000000000100 /* DailyScore */,
+				DS0000000000000000000200 /* DailyScoreTests */,
+				DS0000000000000000000400 /* DailyScoreWidget */,
+				DS0000000000000000000600 /* DailyScoreWatch */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DS0000000000000000000103 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000203 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000403 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000603 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DS0000000000000000000101 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000201 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000401 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DS0000000000000000000601 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DS0000000000000000000302 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DS0000000000000000000100 /* DailyScore */;
+			targetProxy = DS0000000000000000000301 /* PBXContainerItemProxy */;
+		};
+		DS0000000000000000000304 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DS0000000000000000000400 /* DailyScoreWidget */;
+			targetProxy = DS0000000000000000000303 /* PBXContainerItemProxy */;
+		};
+		DS0000000000000000000306 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DS0000000000000000000600 /* DailyScoreWatch */;
+			targetProxy = DS0000000000000000000305 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DS0000000000000000000004 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		DS0000000000000000000005 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DS0000000000000000000111 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = DailyScore.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "DailyScore-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = DailyScore;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "把每天的计划写进单独的「DailyScore」日历，方便在日历里查看。不会读取或修改你其他日历里的内容。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "读取睡眠、步数、心率和体能训练，用于每日健康概览和健身自动核验。只在本机使用。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "打卡时读取一次位置，用来判断是否在计划地点完成任务。位置只保存在本机。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		DS0000000000000000000112 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = DailyScore.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "DailyScore-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = DailyScore;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "把每天的计划写进单独的「DailyScore」日历，方便在日历里查看。不会读取或修改你其他日历里的内容。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "读取睡眠、步数、心率和体能训练，用于每日健康概览和健身自动核验。只在本机使用。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "打卡时读取一次位置，用来判断是否在计划地点完成任务。位置只保存在本机。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		DS0000000000000000000211 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DailyScore.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DailyScore";
+			};
+			name = Debug;
+		};
+		DS0000000000000000000212 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DailyScore.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DailyScore";
+			};
+			name = Release;
+		};
+		DS0000000000000000000411 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = DailyScoreWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "DailyScoreWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = DailyScore;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		DS0000000000000000000412 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = DailyScoreWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "DailyScoreWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = DailyScore;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		DS0000000000000000000611 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = DailyScore;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "在手表上签到或完成时读取一次位置，用来判断是否在计划地点。位置只发给配对的 iPhone。";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.example.dailyscore;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		DS0000000000000000000612 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = DailyScore;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "在手表上签到或完成时读取一次位置，用来判断是否在计划地点。位置只发给配对的 iPhone。";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.example.dailyscore;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.dailyscore.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DS0000000000000000000003 /* Build configuration list for PBXProject "DailyScore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DS0000000000000000000004 /* Debug */,
+				DS0000000000000000000005 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DS0000000000000000000110 /* Build configuration list for PBXNativeTarget "DailyScore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DS0000000000000000000111 /* Debug */,
+				DS0000000000000000000112 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DS0000000000000000000210 /* Build configuration list for PBXNativeTarget "DailyScoreTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DS0000000000000000000211 /* Debug */,
+				DS0000000000000000000212 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DS0000000000000000000410 /* Build configuration list for PBXNativeTarget "DailyScoreWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DS0000000000000000000411 /* Debug */,
+				DS0000000000000000000412 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DS0000000000000000000610 /* Build configuration list for PBXNativeTarget "DailyScoreWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DS0000000000000000000611 /* Debug */,
+				DS0000000000000000000612 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = DS0000000000000000000001 /* Project object */;
+}

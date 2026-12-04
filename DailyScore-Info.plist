@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>在课程、自习和健身开始时响铃提醒，即使开着勿扰模式也能提醒到你。</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+</dict>
+</plist>
