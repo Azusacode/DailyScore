@@ -56,11 +56,11 @@ final class NotificationActionHandler: NSObject, UNUserNotificationCenterDelegat
         await handle(itemId: itemId)
     }
 
-    /// App 在前台时也照常显示提醒（之前前台不显示）
+    /// App 在前台时也照常显示提醒（之前前台不显示）；免打扰期间只进通知列表，不弹横幅、不出声
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        DSQuietMode.isQuietNow() ? [.list] : [.banner, .list, .sound]
     }
 
     private func handle(itemId: String) async {
@@ -79,6 +79,7 @@ final class NotificationActionHandler: NSObject, UNUserNotificationCenterDelegat
         let content = UNMutableNotificationContent()
         content.title = "「\(item.title)」没有\(item.actionTitle)"
         content.body = reason
+        if DSQuietMode.isQuietNow() { content.interruptionLevel = .passive }
         try? await UNUserNotificationCenter.current()
             .add(UNNotificationRequest(identifier: "ds.actionResult.\(itemId)", content: content, trigger: nil))
     }

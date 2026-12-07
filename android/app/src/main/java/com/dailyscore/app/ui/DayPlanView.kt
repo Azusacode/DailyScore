@@ -3,6 +3,8 @@
 // 对应 iOS Views/DayPlanView.swift。
 package com.dailyscore.app.ui
 
+import androidx.compose.ui.platform.LocalContext
+import com.dailyscore.app.reminders.QuietMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -87,6 +89,8 @@ fun DayPlanView(
 ) {
     val scope = rememberCoroutineScope()
     val now = remember { LocalDateTime.now() }
+    val context = LocalContext.current
+    val quietWindows = rememberQuietWindows(now)
     var activeDate by remember(date) { mutableStateOf(date) }
     var record by remember { mutableStateOf<DayRecordEntity?>(null) }
     var items by remember { mutableStateOf<List<PlannedItemEntity>>(emptyList()) }
@@ -351,6 +355,19 @@ fun DayPlanView(
                                 menuItemId = null
                                 deleteTarget = item
                             },
+                            quietLabel = quietMenuLabel(
+                                if (item.kind != ItemKind.Notice && !Tutorial.isTutorial(item)) {
+                                    QuietMode.itemWindow(item.itemId, item.title, item.startAt(), item.endAt(), LocalDateTime.now())
+                                } else null,
+                                quietWindows,
+                            ),
+                            onQuietToggle = {
+                                menuItemId = null
+                                QuietMode.itemWindow(item.itemId, item.title, item.startAt(), item.endAt(), LocalDateTime.now())
+                                    ?.let { window ->
+                                        QuietMode.update(context) { QuietMode.toggling(it, window, LocalDateTime.now()) }
+                                    }
+                            },
                         )
                     }
                 }
@@ -504,6 +521,8 @@ private fun DayPlanItemRow(
     onMove: () -> Unit,
     onAiAdjust: () -> Unit,
     onDelete: () -> Unit,
+    quietLabel: String? = null,
+    onQuietToggle: () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(16.dp)
     val isDone = item.status == ItemStatus.Done
@@ -606,6 +625,9 @@ private fun DayPlanItemRow(
             }
             if (canCopy) {
                 DropdownMenuItem(text = { Text("用 AI 调整…") }, onClick = onAiAdjust)
+            }
+            if (quietLabel != null) {
+                DropdownMenuItem(text = { Text(quietLabel) }, onClick = onQuietToggle)
             }
             if (canDelete) {
                 DropdownMenuItem(

@@ -227,6 +227,9 @@ fun SettingsScreen(
                 )
             }
 
+            // ---------- 免打扰（面试、考试时手动打开） ----------
+            item(key = "quiet") { QuietSettingsSection() }
+
             item(key = "reminder-slot") { reminderSection() }
 
             // ---------- 作息目标（在「健康」分区上方，对应 iOS 设置 → 作息目标） ----------

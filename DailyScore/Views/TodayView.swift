@@ -155,6 +155,8 @@ struct TodayView: View {
                         calendar: calendar
                     )
 
+                    DSQuietBanner(now: now, calendar: calendar)
+
                     HealthCardView(record: day, calendar: calendar, refreshToken: healthRefresh)
 
                     if ieltsHasPlan, let ieltsProgress {
@@ -317,6 +319,10 @@ struct TodayView: View {
                             .accessibilityHidden(true)
                     }
                 }
+            }
+            // 面试、考试时手动开免打扰：DailyScore 这段时间不响、不震
+            ToolbarItem(placement: .topBarTrailing) {
+                DSQuietMenu(now: now, calendar: calendar)
             }
         }
         .fullScreenCover(isPresented: Binding(
@@ -710,6 +716,10 @@ struct TodayView: View {
             } label: {
                 Label("复制到其他天…", systemImage: "calendar.badge.plus")
             }
+        }
+        if item.kind != .notice, !DayLifecycle.isTutorial(item) {
+            DSQuietItemButton(itemId: item.itemId, title: item.title, start: item.start, end: item.end,
+                              now: now, calendar: calendar)
         }
         if actions.contains(.giveUp) {
             Button(role: .destructive) {

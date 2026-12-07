@@ -214,10 +214,18 @@ struct SettingsView: View {
             }
 
             Section {
+                DSQuietSettingsRows(calendar: calendar)
+            } header: {
+                sectionLabel("免打扰", "moon")
+            } footer: {
+                Text("面试、考试时打开：这段时间 DailyScore 的提醒不响、不震动、不亮屏，只进通知中心，闹钟也不响；到时间自动结束。也可以在今日页右上角的月亮打开，或长按某一项选「这段时间免打扰」提前安排。")
+            }
+
+            Section {
                 VStack(alignment: .leading, spacing: DSTheme.Spacing.xs) {
                     Text("强提醒不会被静音")
                         .font(.subheadline.weight(.semibold))
-                    Text("课程、自习、健身开始和每天 08:00 的早间确认使用系统闹钟，勿扰模式下也会响。催促类提醒是普通通知，想在勿扰时也弹出，需要把 DailyScore 加入「设置 → 专注模式 → 勿扰模式 → App」。")
+                    Text("课程、自习、健身开始和每天 08:00 的早间确认使用系统闹钟，勿扰模式下也会响（需要安静时用上面的「免打扰」）。催促类提醒是普通通知，想在勿扰时也弹出，需要把 DailyScore 加入「设置 → 专注模式 → 勿扰模式 → App」。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Button {

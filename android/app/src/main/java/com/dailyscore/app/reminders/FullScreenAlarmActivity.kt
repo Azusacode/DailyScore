@@ -72,6 +72,14 @@ class FullScreenAlarmActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (QuietMode.isQuietNow(this)) {
+            // 免打扰中：不亮屏、不响铃，只留一条静默通知（早间闹钟照样续约下一天）
+            applyIntent(intent)
+            QuietMode.postSilent(this, alarmTitle, alarmBody)
+            if (alarmKind == ReminderScheduler.KIND_MORNING) ReminderScheduler.ensureMorningAlarm(this)
+            finish()
+            return
+        }
         applyWindowBackground()
         showOverLockScreen()
         setVolumeControlStream(AudioManager.STREAM_ALARM)

@@ -313,6 +313,10 @@ struct DayPlanView: View {
                     Label("复制到其他天…", systemImage: "calendar.badge.plus")
                 }
             }
+            if item.kind != .notice, !DayLifecycle.isTutorial(item) {
+                DSQuietItemButton(itemId: item.itemId, title: item.title, start: item.start, end: item.end,
+                                  now: now, calendar: calendar)
+            }
             if deletable {
                 Button(role: .destructive) {
                     delete(item, in: record)

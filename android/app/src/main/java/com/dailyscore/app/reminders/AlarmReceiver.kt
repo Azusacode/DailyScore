@@ -248,6 +248,10 @@ class AlarmReceiver : BroadcastReceiver() {
     ) {
         if (!ReminderScheduler.notificationsAllowed(context)) return
         ReminderScheduler.ensureChannels(context)
+        // 免打扰中：改走静默频道，不全屏、不响不震
+        val quiet = QuietMode.isQuietNow(context)
+        val channel = if (quiet) QuietMode.CHANNEL_QUIET else channel
+        val fullScreen = fullScreen && !quiet
 
         runCatching {
             val builder = NotificationCompat.Builder(context, channel)
@@ -256,12 +260,13 @@ class AlarmReceiver : BroadcastReceiver() {
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(
-                    if (channel != ReminderScheduler.CHANNEL_NORMAL) {
-                        NotificationCompat.PRIORITY_HIGH
-                    } else {
-                        NotificationCompat.PRIORITY_DEFAULT
+                    when (channel) {
+                        QuietMode.CHANNEL_QUIET -> NotificationCompat.PRIORITY_LOW
+                        ReminderScheduler.CHANNEL_NORMAL -> NotificationCompat.PRIORITY_DEFAULT
+                        else -> NotificationCompat.PRIORITY_HIGH
                     },
                 )
+                .setSilent(quiet)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)

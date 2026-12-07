@@ -119,9 +119,29 @@ enum ReminderService {
         let planned = plan(items: items, day: day, now: .now, calendar: calendar, nextMorning: nextMorning)
         await cancelAll()
         let tier = DSAlertTier.current
+        let quiet = DSQuietMode.load()
         for note in planned {
-            if note.strong, tier == .alarmKit, await scheduleAlarm(note) { continue }
-            await scheduleNotification(note, timeSensitive: note.strong && tier != .standard)
+            switch delivery(for: note, tier: tier, quiet: quiet) {
+            case .alarm:
+                if await scheduleAlarm(note) { continue }
+                await scheduleNotification(note, level: .timeSensitive)
+            case .timeSensitive: await scheduleNotification(note, level: .timeSensitive)
+            case .normal: await scheduleNotification(note, level: .active)
+            case .silent: await scheduleNotification(note, level: .passive)
+            }
+        }
+    }
+
+    /// 一条提醒怎么送达。落在免打扰时段里的一律静默（不响、不震、不亮屏，只进通知中心）。
+    enum Delivery: Equatable { case alarm, timeSensitive, normal, silent }
+
+    static func delivery(for note: DSPlannedNotification, tier: DSAlertTier, quiet: [DSQuietWindow]) -> Delivery {
+        if DSQuietMode.isQuiet(at: note.fireDate, in: quiet) { return .silent }
+        guard note.strong else { return .normal }
+        switch tier {
+        case .alarmKit: return .alarm
+        case .timeSensitive: return .timeSensitive
+        case .standard: return .normal
         }
     }
 
@@ -151,12 +171,34 @@ enum ReminderService {
     // MARK: - 每天早上的重复闹钟
 
     private static let morningAlarmKey = "ds.morningAlarm"
+    private static let morningOnceKey = "ds.morningAlarmOnce"
+
+    /// 早上的闹钟怎么排：接下来 days 天的早上都不在免打扰里 → nil（用每天重复的闹钟）；
+    /// 有被挡住的 → 返回没被挡住的那几天，各排一次单次闹钟（被挡住的那天不响）。
+    static func morningOnceDates(now: Date, hour: Int, minute: Int, quiet: [DSQuietWindow],
+                                 calendar: Calendar, days: Int = 7) -> [Date]? {
+        let start = calendar.startOfDay(for: now)
+        let times = (0...days).compactMap { offset -> Date? in
+            calendar.date(byAdding: .day, value: offset, to: start)
+                .flatMap { calendar.date(bySettingHour: hour, minute: minute, second: 0, of: $0) }
+        }
+        .filter { $0 > now }
+        .prefix(days)
+        guard times.contains(where: { DSQuietMode.isQuiet(at: $0, in: quiet) }) else { return nil }
+        return times.filter { !DSQuietMode.isQuiet(at: $0, in: quiet) }
+    }
 
     /// 每天固定时间响一次的系统闹钟（不依赖当天是否打开过 App）。重复调用只保留一个。
+    /// 免打扰挡住某天早上时，换成接下来几天的单次闹钟；免打扰过去后再打开 App 就换回重复闹钟。
     @discardableResult
     static func ensureMorningAlarm(hour: Int = 8, minute: Int = 0) async -> Bool {
         guard DSAlertTier.current == .alarmKit,
               AlarmManager.shared.authorizationState == .authorized else { return false }
+        if let once = morningOnceDates(now: .now, hour: hour, minute: minute, quiet: DSQuietMode.load(),
+                                       calendar: .current) {
+            return await scheduleMorningOnce(once)
+        }
+        cancelMorningOnce()
         let tag = "\(hour):\(minute)"
         if let saved = UserDefaults.standard.string(forKey: morningAlarmKey),
            saved.hasPrefix(tag + "|"),
@@ -168,11 +210,7 @@ enum ReminderService {
            let old = saved.split(separator: "|").last.flatMap({ UUID(uuidString: String($0)) }) {
             try? AlarmManager.shared.cancel(id: old)
         }
-        let alert = AlarmPresentation.Alert(
-            title: "确认今日计划",
-            stopButton: AlarmButton(text: "去确认", textColor: .white, systemImageName: "sunrise.fill")
-        )
-        let attributes = AlarmAttributes<DSAlarmMetadata>(presentation: AlarmPresentation(alert: alert), tintColor: .orange)
+        let attributes = morningAttributes
         let schedule = Alarm.Schedule.relative(.init(
             time: .init(hour: hour, minute: minute),
             repeats: .weekly([.monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday])
@@ -190,14 +228,62 @@ enum ReminderService {
         }
     }
 
+    private static var morningAttributes: AlarmAttributes<DSAlarmMetadata> {
+        let alert = AlarmPresentation.Alert(
+            title: "确认今日计划",
+            stopButton: AlarmButton(text: "去确认", textColor: .white, systemImageName: "sunrise.fill")
+        )
+        return AlarmAttributes<DSAlarmMetadata>(presentation: AlarmPresentation(alert: alert), tintColor: .orange)
+    }
+
+    /// 免打扰挡住了某天早上：停掉重复闹钟，改排单次闹钟（同样的几天已经排好就不动）
+    private static func scheduleMorningOnce(_ dates: [Date]) async -> Bool {
+        let wanted = dates.map { String(Int($0.timeIntervalSince1970)) }
+        let saved = UserDefaults.standard.stringArray(forKey: morningOnceKey) ?? []
+        let existing = Set((try? AlarmManager.shared.alarms.map(\.id)) ?? [])
+        if saved.map({ $0.split(separator: "|").first.map(String.init) ?? "" }) == wanted,
+           saved.allSatisfy({ entry in
+               entry.split(separator: "|").last.flatMap { UUID(uuidString: String($0)) }.map(existing.contains) ?? false
+           }) {
+            return true
+        }
+        if let saved = UserDefaults.standard.string(forKey: morningAlarmKey),
+           let old = saved.split(separator: "|").last.flatMap({ UUID(uuidString: String($0)) }) {
+            try? AlarmManager.shared.cancel(id: old)
+        }
+        UserDefaults.standard.removeObject(forKey: morningAlarmKey)
+        cancelMorningOnce()
+        var entries: [String] = []
+        for (date, key) in zip(dates, wanted) {
+            let uuid = UUID()
+            let config = AlarmManager.AlarmConfiguration<DSAlarmMetadata>(schedule: .fixed(date), attributes: morningAttributes)
+            if (try? await AlarmManager.shared.schedule(id: uuid, configuration: config)) != nil {
+                entries.append(key + "|" + uuid.uuidString)
+            }
+        }
+        UserDefaults.standard.set(entries, forKey: morningOnceKey)
+        return !entries.isEmpty
+    }
+
+    private static func cancelMorningOnce() {
+        for entry in UserDefaults.standard.stringArray(forKey: morningOnceKey) ?? [] {
+            if let uuid = entry.split(separator: "|").last.flatMap({ UUID(uuidString: String($0)) }) {
+                try? AlarmManager.shared.cancel(id: uuid)
+            }
+        }
+        UserDefaults.standard.removeObject(forKey: morningOnceKey)
+    }
+
     // MARK: - 底层
 
-    private static func scheduleNotification(_ note: DSPlannedNotification, timeSensitive: Bool) async {
+    /// level 为 .passive 时是免打扰里的静默通知：没有声音、不震动、不亮屏，只进通知中心
+    private static func scheduleNotification(_ note: DSPlannedNotification,
+                                             level: UNNotificationInterruptionLevel) async {
         let content = UNMutableNotificationContent()
         content.title = note.title
         content.body = note.body
-        content.sound = .default
-        content.interruptionLevel = timeSensitive ? .timeSensitive : .active
+        content.sound = level == .passive ? nil : .default
+        content.interruptionLevel = level
         if let itemId = note.itemId, let category = note.category {
             content.categoryIdentifier = category
             content.userInfo = [DSNotificationActions.itemKey: itemId]

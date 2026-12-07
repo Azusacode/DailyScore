@@ -91,6 +91,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 DayLifecycle.settleIfNeeded(before: .now, context: context, calendar: calendar)
+                // 免打扰时段过去后，把早上的闹钟换回每天重复的那个
+                if permissionsAsked { Task { await ReminderService.ensureMorningAlarm() } }
             }
         }
     }

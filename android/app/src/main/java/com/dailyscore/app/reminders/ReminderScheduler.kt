@@ -305,6 +305,7 @@ object ReminderScheduler {
         val canNotify = notificationsAllowed(app)
         val canExact = canScheduleExactAlarms(app)
         val scheduledKeys = mutableSetOf<String>()
+        val quiet = QuietMode.load(app, now)
 
         for (reminder in plan(day, items, now)) {
             when {
@@ -317,6 +318,12 @@ object ReminderScheduler {
                 // 夜间提醒也在触发时重新读 Room，列表更准
                 reminder.type == ReminderType.NIGHT_WARNING -> if (canNotify) {
                     scheduleNightWarning(app, day.date, reminder)
+                    scheduledKeys += reminder.key
+                }
+
+                // 免打扰时段里的强提醒：不拉全屏闹钟（会亮屏响铃），到点只发静默通知
+                reminder.strong && QuietMode.isQuiet(reminder.fireAt, quiet) -> if (canNotify) {
+                    scheduleNormal(app, day.date, reminder)
                     scheduledKeys += reminder.key
                 }
 
@@ -384,7 +391,11 @@ object ReminderScheduler {
         val manager = app.getSystemService(AlarmManager::class.java) ?: return
 
         try {
-            if (canScheduleExactAlarms(app)) {
+            if (QuietMode.isQuiet(next, QuietMode.load(app, now))) {
+                // 明早 08:00 落在免打扰里：不挂系统闹钟，到点只发一条静默通知（23:00 日报时会再续约下一天）
+                cancelActivity(app, manager, MORNING_REQUEST_CODE)
+                scheduleMorningFallback(app, manager, atMillis, copy, timeLabel, next)
+            } else if (canScheduleExactAlarms(app)) {
                 // 先清掉之前可能存在的降级通知，再挂系统闹钟
                 cancelBroadcast(app, manager, MORNING_FALLBACK_CODE, ACTION_STRONG_FALLBACK)
                 val operation = PendingIntent.getActivity(
@@ -507,9 +518,17 @@ object ReminderScheduler {
             enableVibration(true)
         }
 
+        // 免打扰期间发的提醒走这个频道：不响、不震、不弹出，只留在通知栏
+        val quiet = NotificationChannel(QuietMode.CHANNEL_QUIET, "免打扰期间", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "在 DailyScore 里开了免打扰时，提醒静默送达"
+            enableVibration(false)
+            setSound(null, null)
+        }
+
         runCatching {
             manager.createNotificationChannel(strong)
             manager.createNotificationChannel(normal)
+            manager.createNotificationChannel(quiet)
             // 切到勿扰频道后删掉旧频道，设置里只留一个「强提醒」
             if (strongId == CHANNEL_STRONG_DND) manager.deleteNotificationChannel(CHANNEL_STRONG)
         }

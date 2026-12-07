@@ -3,6 +3,7 @@
 // 对应 iOS TodayView.swift + ScoreHeaderView.swift + ItemRowView.swift。
 package com.dailyscore.app.ui
 
+import com.dailyscore.app.reminders.QuietMode
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -263,6 +264,7 @@ fun TodayScreen(
 
     val day = state.day
     val result = state.result
+    val quietWindows = rememberQuietWindows(now)
     val breakdown = result?.score?.breakdown.orEmpty()
     val entryById: Map<Long, ItemScore> = if (result == null) {
         emptyMap()
@@ -309,6 +311,7 @@ fun TodayScreen(
             onWeekPositioned = { weekRect = it },
             onAiPositioned = { aiRect = it },
             onToggleWeek = { setWeekMode(true) },
+            quietButton = { QuietHeaderButton(now) },
         )
 
         updateBanner()
@@ -328,6 +331,13 @@ fun TodayScreen(
         ) {
             item(key = "score") {
                 ScoreRingCard(result = result, items = state.items)
+            }
+
+            val quietCheck = quietNow(now)
+            if (QuietMode.quietUntil(quietCheck, quietWindows) != null ||
+                quietWindows.any { it.start.isAfter(quietCheck) && it.start.toLocalDate() == quietCheck.toLocalDate() }
+            ) {
+                item(key = "quiet") { QuietBanner(now) }
             }
 
             item(key = "health") {
@@ -441,6 +451,17 @@ fun TodayScreen(
                             aiInitialPrompt = "调整今天的「${item.title}」："
                             aiPlanOpen = true
                         },
+                        quietLabel = quietMenuLabel(
+                            if (item.kind != ItemKind.Notice && !Tutorial.isTutorial(item)) {
+                                QuietMode.itemWindow(item.itemId, item.title, item.startAt(), item.endAt(), now)
+                            } else null,
+                            quietWindows,
+                        ),
+                        onQuietToggle = {
+                            menuItemId = null
+                            QuietMode.itemWindow(item.itemId, item.title, item.startAt(), item.endAt(), LocalDateTime.now())
+                                ?.let { window -> QuietMode.update(context) { QuietMode.toggling(it, window, LocalDateTime.now()) } }
+                        },
                         onCheckIn = { run { repo.complete(item) } },
                         onStartFocus = {
                             run {
@@ -527,6 +548,17 @@ fun TodayScreen(
                             aiInitialMode = AIPlanMode.Command
                             aiInitialPrompt = "调整今天的「${item.title}」："
                             aiPlanOpen = true
+                        },
+                        quietLabel = quietMenuLabel(
+                            if (item.kind != ItemKind.Notice && !Tutorial.isTutorial(item)) {
+                                QuietMode.itemWindow(item.itemId, item.title, item.startAt(), item.endAt(), now)
+                            } else null,
+                            quietWindows,
+                        ),
+                        onQuietToggle = {
+                            menuItemId = null
+                            QuietMode.itemWindow(item.itemId, item.title, item.startAt(), item.endAt(), LocalDateTime.now())
+                                ?.let { window -> QuietMode.update(context) { QuietMode.toggling(it, window, LocalDateTime.now()) } }
                         },
                         onCheckIn = { run { repo.complete(item) } },
                         onStartFocus = {
@@ -716,6 +748,7 @@ private fun TodayHeader(
     onWeekPositioned: (Rect) -> Unit = {},
     onAiPositioned: (Rect) -> Unit = {},
     onToggleWeek: () -> Unit = {},
+    quietButton: @Composable () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -740,6 +773,8 @@ private fun TodayHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // 面试、考试时手动开免打扰
+        quietButton()
         TextButton(
             onClick = onAiPlan,
             modifier = Modifier.onGloballyPositioned { onAiPositioned(it.boundsInWindow()) },
@@ -1017,6 +1052,8 @@ private fun TimelineRow(
     onGiveUp: () -> Unit,
     onCopy: () -> Unit,
     onAiAdjust: () -> Unit = {},
+    quietLabel: String? = null,
+    onQuietToggle: () -> Unit = {},
     onCheckIn: () -> Unit,
     onStartFocus: () -> Unit,
     onStopFocus: () -> Unit,
@@ -1308,6 +1345,12 @@ private fun TimelineRow(
                         onClick = onAiAdjust,
                     )
                 }
+            }
+            if (quietLabel != null) {
+                DropdownMenuItem(
+                    text = { Text(quietLabel) },
+                    onClick = onQuietToggle,
+                )
             }
             if (canGiveUp) {
                 DropdownMenuItem(
