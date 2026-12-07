@@ -143,7 +143,10 @@ struct TodayView: View {
         ZStack(alignment: .topTrailing) {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: DSTheme.Spacing.md) {
+                // 今天的卡片只有十几张：用普通 VStack，卡片只创建一次。
+                // 之前用 LazyVStack，卡片滑出屏幕就销毁、滑回来再重建，作息卡片每次重建都重新查「健康」，
+                // 查完变高、整页重算，往回滑时会顿住。
+                VStack(alignment: .leading, spacing: DSTheme.Spacing.md) {
                     ScoreHeaderView(
                         score: score,
                         isPlanLocked: isLocked,
@@ -165,6 +168,8 @@ struct TodayView: View {
                     if !notices.isEmpty {
                         noticeBanner(notices)
                     }
+
+                    DSQuickAddBar(record: day, calendar: calendar)
 
                     if !scheduled.isEmpty {
                         timelineSection(title: "时间轴", items: scheduled, ordered: ordered, entries: entries)
@@ -189,6 +194,7 @@ struct TodayView: View {
                 .padding(.vertical, DSTheme.Spacing.sm)
             }
             .background(DSTheme.pageFill)
+            .scrollDismissesKeyboard(.immediately)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y
             } action: { _, newValue in
@@ -618,7 +624,7 @@ struct TodayView: View {
                 row(for: item, in: ordered, entries: entries)
             }
         }
-        // 分区是 LazyVStack 的直接子视图：还没渲染的卡片 scrollTo 不到，要先滚到它所在的分区
+        // 分区的 id：导引先滚到分区再滚到卡片
         .id("section.\(title)")
     }
 
@@ -657,14 +663,15 @@ struct TodayView: View {
             }
         )
         .dsSwipeActions(
-            deleteTitle: DayLifecycle.isCustom(item) || DayLifecycle.isTutorial(item) ? "删除" : "不计入",
+            // 左滑：能删就直接删掉；锁定后网页排的项目不能删，左滑是「放弃」（会先确认）
+            deleteTitle: actions.contains(.delete) ? "删除" : "放弃",
             onEdit: actions.contains(.edit) ? { editorMode = .edit(item) } : nil,
-            onDelete: actions.contains(.delete) ? { delete(item) } : nil
+            onDelete: actions.contains(.delete) ? { delete(item) }
+                : actions.contains(.giveUp) ? { giveUpTarget = item } : nil
         )
         .id(item.itemId)
-        .anchorPreference(key: DSTutorialAnchorKey.self, value: .bounds) { anchor in
-            DayLifecycle.isTutorial(item) ? [DSTutorialAnchorID.guideCard: anchor] : [:]
-        }
+        // 只有导引卡片需要报告位置；挂在每张卡片上，滚动时每一帧都要重算一遍
+        .modifier(DSGuideCardAnchor(enabled: DayLifecycle.isTutorial(item)))
         .contextMenu {
             contextMenu(for: item)
         }
@@ -692,7 +699,7 @@ struct TodayView: View {
                 delete(item)
             } label: {
                 Label(
-                    DayLifecycle.isCustom(item) ? "删除" : "不计入今天",
+                    "删除",
                     systemImage: "trash"
                 )
             }
@@ -893,5 +900,19 @@ private enum DSTodayPreviewData {
             )
         }
         return record
+    }
+}
+
+/// 只给导引卡片挂位置追踪（其他卡片不挂，滚动时不用每帧重算）
+private struct DSGuideCardAnchor: ViewModifier {
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        if enabled {
+            content.anchorPreference(key: DSTutorialAnchorKey.self, value: .bounds) { anchor in
+                [DSTutorialAnchorID.guideCard: anchor]
+            }
+        } else {
+            content
+        }
     }
 }

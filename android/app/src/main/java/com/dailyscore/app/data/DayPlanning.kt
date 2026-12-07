@@ -220,11 +220,16 @@ object DayPlanning {
         val plan = store.planFor(day, planToday)
 
         val old = store.planningItems(record).filter { !EditingRules.isCustom(it) && !Tutorial.isTutorial(it) }
+        // 早间确认里取消勾选的（不计入）重排后保持不计入；用户删掉的不再加回来
+        val excluded = old.filter { !it.included }.map { it.itemId }.toSet()
+        val deleted = record.deletedIds
         old.forEach { store.deletePlanningItem(it) }
-        val fresh = plan.items.map { entityFor(day, it, done = plan.doneIds.contains(it.id)) }
+        val kept = plan.items.filter { !deleted.contains(it.id) }
+        val fresh = kept.map { entityFor(day, it, done = plan.doneIds.contains(it.id)) }
+            .map { if (excluded.contains(it.itemId)) it.copy(included = false) else it }
         fresh.forEach { store.insertPlanningItem(it) }
 
-        val suggested = plan.items.filter { it.kind != ItemKind.Notice }.sumOf { it.weight }
+        val suggested = kept.filter { it.kind != ItemKind.Notice }.sumOf { it.weight }
         val updated = record.copy(suggestedWeight = suggested)
         store.updatePlanningDay(updated)
         return updated

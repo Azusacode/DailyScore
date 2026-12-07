@@ -348,6 +348,12 @@ fun TodayScreen(
                 }
             }
 
+            state.day?.let { quickDay ->
+                item(key = "quick-add") {
+                    QuickAddBar(onAdd = { text -> run { repo.quickAdd(quickDay, text) } })
+                }
+            }
+
             if (day != null && day.planLockedAt == null) {
                 item(key = "confirm") {
                     ConfirmPlanCard(now = now, onClick = { showMorningConfirm = true })
@@ -373,7 +379,8 @@ fun TodayScreen(
                         if (Tutorial.isTutorial(item)) guideRect = it.boundsInWindow()
                     }) {
                     SwipeRow(
-                        deleteTitle = if (EditingRules.isCustom(item) || Tutorial.isTutorial(item)) "删除" else "不计入",
+                        // 能删就直接删掉；锁定后网页排的项目左滑是「放弃」（会先确认）
+                        deleteTitle = if (swipeCanDelete) "删除" else "放弃",
                         onEdit = if (canEdit) ({
                             menuItemId = null
                             editorItem = item
@@ -385,6 +392,9 @@ fun TodayScreen(
                                 repo.deleteItem(day, item)
                                 if (Tutorial.isTutorial(item)) tutorial.didDeleteGuideItem()
                             }
+                        }) else if (day != null && EditingRules.canGiveUp(item, day)) ({
+                            menuItemId = null
+                            giveUpTarget = item
                         }) else null,
                     ) {
                     TimelineRow(
@@ -456,7 +466,8 @@ fun TodayScreen(
                         if (Tutorial.isTutorial(item)) guideRect = it.boundsInWindow()
                     }) {
                     SwipeRow(
-                        deleteTitle = if (EditingRules.isCustom(item) || Tutorial.isTutorial(item)) "删除" else "不计入",
+                        // 能删就直接删掉；锁定后网页排的项目左滑是「放弃」（会先确认）
+                        deleteTitle = if (swipeCanDelete) "删除" else "放弃",
                         onEdit = if (canEdit) ({
                             menuItemId = null
                             editorItem = item
@@ -468,6 +479,9 @@ fun TodayScreen(
                                 repo.deleteItem(day, item)
                                 if (Tutorial.isTutorial(item)) tutorial.didDeleteGuideItem()
                             }
+                        }) else if (day != null && EditingRules.canGiveUp(item, day)) ({
+                            menuItemId = null
+                            giveUpTarget = item
                         }) else null,
                     ) {
                     TimelineRow(
@@ -1279,7 +1293,7 @@ private fun TimelineRow(
             }
             if (canDelete) {
                 DropdownMenuItem(
-                    text = { Text(if (EditingRules.isCustom(item)) "删除" else "不计入今天") },
+                    text = { Text("删除") },
                     onClick = onDelete,
                 )
             }

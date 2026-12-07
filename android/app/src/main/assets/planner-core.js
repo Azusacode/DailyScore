@@ -190,18 +190,20 @@ var DSPlanner = (function () {
     function allTasks() {
       if (taskCache) return taskCache;
       var list = [];
-      tracksData.jtPlan.forEach(function (row, i) {
+      // App 版：学习线列表（tracks.json 的 tracks）里没有的线不排，用来按需关掉某条线
+      var hasTrack = function (id) { return !!trackOf(id); };
+      if (hasTrack("jt")) tracksData.jtPlan.forEach(function (row, i) {
         if (row.est) list.push({ id: "jt:" + (i + 1), track: "jt", title: "考试A｜" + row.title, est: row.est, due: row.due });
       });
-      tracksData.dkPlan.forEach(function (row, i) {
+      if (hasTrack("dk")) tracksData.dkPlan.forEach(function (row, i) {
         list.push({ id: "dk:" + (i + 1), track: "dk", title: "考试B " + row.subject + "｜" + row.source + "：" + row.title, est: row.est, due: row.due });
       });
       var start = parseKey(ieltsStart());
       var days = Math.ceil(IELTS_WORDS / IELTS_DAILY);
       for (var n = 1; n <= days; n++) {
         var due = ymd(addDays(start, n - 1));
-        list.push({ id: "iw:" + n, track: "iw", title: "英语单词 第 " + n + " 天：背到第 " + Math.min(IELTS_WORDS, n * IELTS_DAILY) + " 词", est: 20, due: due, anytime: true });
-        list.push({ id: "ip:" + n, track: "ip", title: ieltsPractice(n), est: n * IELTS_DAILY > 1400 ? 40 : 30, due: due });
+        if (hasTrack("iw")) list.push({ id: "iw:" + n, track: "iw", title: "英语单词 第 " + n + " 天：背到第 " + Math.min(IELTS_WORDS, n * IELTS_DAILY) + " 词", est: 20, due: due, anytime: true });
+        if (hasTrack("ip")) list.push({ id: "ip:" + n, track: "ip", title: ieltsPractice(n), est: n * IELTS_DAILY > 1400 ? 40 : 30, due: due });
       }
       state.customTasks.forEach(function (task) {
         if (task.goal) return;

@@ -1,6 +1,7 @@
 // DailyScore/Services/DayEditing.swift
 // 当天项目的增删改。规则（防止刷分）：
-// - 锁定前：可以随意添加、修改、删除。系统项目"删除"= 不计入（included = false），自建项目直接删掉。
+// - 锁定前：可以随意添加、修改、删除。删除就是从这一天删掉（网页排的项目记进 deletedItemIds，重排时不再加回来）。
+// - 自建项目任何时候都能改、能删（完成后除外）；网页排的项目锁定后只能「放弃」。
 //           权重：自建项目和网页排的项目一样，都可以在 1～5 之间调整。
 // - 锁定后：可以添加临时项目；修改只限还没开始、还没完成的项目，且不能改权重；
 //           不能删除，只能「放弃」（status = skipped，该项计 0 分，但仍在分母里）。
@@ -69,13 +70,16 @@ extension DayLifecycle {
     static func canEdit(_ item: PlannedItem, in record: DayRecord, now: Date = .now) -> Bool {
         guard item.status != .done, item.kind != .notice else { return false }
         guard record.planLockedAt != nil else { return true }
+        if isCustom(item) { return true }          // 自己加的事项：锁定后也随时能改
         guard let start = item.start else { return true }
         return now < start
     }
 
     static func canDelete(_ item: PlannedItem, in record: DayRecord) -> Bool {
         if isTutorial(item) { return true }      // 导引项目不计分，任何时候都能删
-        return record.planLockedAt == nil && item.status != .done
+        guard item.status != .done else { return false }
+        if isCustom(item) { return true }        // 自己加的事项：锁定后也能删
+        return record.planLockedAt == nil
     }
 
     /// 能不能改权重：锁定前的所有计分项目（导引项目固定 0，提示不计分）
@@ -134,14 +138,42 @@ extension DayLifecycle {
     static func deleteItem(_ item: PlannedItem, from record: DayRecord, context: ModelContext,
                            calendar: Calendar) throws {
         guard canDelete(item, in: record) else { throw DSEditError.lockedDelete }
-        if isCustom(item) || isTutorial(item) {
-            record.items.removeAll { $0.itemId == item.itemId }
-            context.delete(item)
-        } else {
-            item.included = false
+        // 直接从这一天删掉；网页排的项目记下 id，重新生成时不再加回来
+        let id = item.itemId
+        if !isCustom(item), !isTutorial(item), !record.deletedItemIds.contains(id) {
+            record.deletedItemIds.append(id)
         }
+        record.items.removeAll { $0.itemId == id }
+        context.delete(item)
+        Task { await ReminderService.cancel(itemId: id) }
         try context.save()
         rescheduleLater(record, calendar: calendar)
+    }
+
+    // MARK: 随手记
+
+    /// 一句话变成某天的随手事项：「15:30 去邮局」→ 15:30 开始 30 分钟；没有时间就是「随时」。
+    /// 纯函数，方便测试；标题为空返回 nil。
+    nonisolated static func quickDraft(_ text: String, on day: Date, calendar: Calendar) -> DSItemDraft? {
+        var title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        var start: Date?
+        if let match = title.firstMatch(of: /^(\d{1,2})[:：](\d{2})\s*/),
+           let h = Int(match.1), let m = Int(match.2), (0...23).contains(h), (0...59).contains(m) {
+            start = calendar.date(bySettingHour: h, minute: m, second: 0, of: calendar.startOfDay(for: day))
+            title = String(title[match.range.upperBound...]).trimmingCharacters(in: .whitespaces)
+        }
+        guard !title.isEmpty else { return nil }
+        return DSItemDraft(title: String(title.prefix(40)), kind: .weekly, start: start,
+                           end: start?.addingTimeInterval(30 * 60), place: .any, weight: 2)
+    }
+
+    /// 想到一件事就加进这一天（今天锁定后也能加）
+    @discardableResult
+    static func quickAdd(_ text: String, to record: DayRecord, context: ModelContext,
+                         calendar: Calendar) throws -> PlannedItem? {
+        guard let draft = quickDraft(text, on: record.date, calendar: calendar) else { return nil }
+        return try addItem(draft, to: record, context: context, calendar: calendar)
     }
 
     /// 锁定后不想做了：计 0 分，不再提醒。

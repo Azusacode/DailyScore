@@ -182,6 +182,12 @@ struct PlannerBridge: Sendable {
                         id: e.key, title: e.title, kind: .gym,
                         start: at(e.time), end: at(e.endTime) ?? plus(at(e.time), minutes: 90),
                         place: .school, weight: 3, estMinutes: nil, track: nil, strongAlert: true))
+                } else if e.study == true, (e.time ?? "").isEmpty {
+                    // 每天要做、时间不固定的学习（例如「微分方程」）：随时完成的计分学习任务
+                    items.append(PlanItem(
+                        id: e.key, title: e.title, kind: .studyTask,
+                        start: nil, end: nil, place: .any,
+                        weight: 3, estMinutes: 30, track: nil, strongAlert: false))
                 } else if e.kind != "work", e.kind != "garbage", let start = at(e.time) {
                     items.append(PlanItem(
                         id: e.key, title: e.title, kind: .weekly,

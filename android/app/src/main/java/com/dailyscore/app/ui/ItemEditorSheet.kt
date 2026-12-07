@@ -502,7 +502,7 @@ fun ItemEditorSheet(
                                 contentColor = MaterialTheme.colorScheme.error,
                             ),
                         ) {
-                            Text(if (isCustom) "删除这一项" else "不计入今天")
+                            Text("删除这一项")
                         }
                     } else if (canGiveUp) {
                         TextButton(
@@ -546,7 +546,7 @@ fun ItemEditorSheet(
         val custom = isCustom
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text(if (custom) "删除这一项？" else "今天不计入这一项？") },
+            title = { Text("删除这一项？") },
             text = {
                 Text(if (custom) "自建项目会被直接删除。" else "网页排的项目不会被删除，只是今天不计分。")
             },

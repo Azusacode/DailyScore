@@ -143,6 +143,19 @@ struct DayPlanningTests {
         #expect(try DayLifecycle.regenerateUpcoming(now: today, context: ctx, calendar: calendar) == 1)
     }
 
+    @Test func regenerateSkipsDeletedAndKeepsExcluded() throws {
+        let ctx = try context()
+        let future = try #require(try DayLifecycle.dayForPlanning(day(2), now: today, context: ctx, calendar: calendar))
+        let planned = future.items.filter { !DayLifecycle.isCustom($0) && $0.kind != .notice }
+        guard planned.count >= 2 else { return }          // 公开版是空白计划，没有可删的项目
+        let gone = planned[0].itemId, off = planned[1].itemId
+        try DayLifecycle.deleteItem(planned[0], from: future, context: ctx, calendar: calendar)
+        planned[1].included = false
+        _ = try DayLifecycle.regenerateKeepingCustom(future, now: today, context: ctx, calendar: calendar)
+        #expect(!future.items.contains { $0.itemId == gone })                         // 删掉的不会再加回来
+        #expect(future.items.first { $0.itemId == off }?.included == false)            // 不计入的保持不计入
+    }
+
     // MARK: 提醒
 
     @Test func remindersScheduledOncePerDay() throws {
@@ -171,7 +184,7 @@ struct AppTaskDoneTests {
         // 自带的小数据：30 个词、每天 10 个，从 12/1 开始（不依赖个人数据）
         let base = try PlannerBridge.load()
         let snapshot = #"{"version":4,"weeks":{},"events":[],"rules":[],"taskDone":{},"customTasks":[],"ielts":{"start":"2026-12-01"}}"#
-        let tracks = #"{"source":"test","tracks":[],"ielts":{"words":30,"daily":10},"jtPlan":[],"dkPlan":[]}"#
+        let tracks = #"{"source":"test","tracks":[{"id":"iw","name":"单词","weight":3}],"ielts":{"words":30,"daily":10},"jtPlan":[],"dkPlan":[]}"#
         var bridge = PlannerBridge(snapshot: Data(snapshot.utf8), tracks: Data(tracks.utf8), script: base.script)
         let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4))!
         func words(_ b: PlannerBridge) throws -> [String] {

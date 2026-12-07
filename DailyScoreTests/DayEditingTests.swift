@@ -46,12 +46,14 @@ struct DayEditingTests {
         }
     }
 
-    @Test func deleteBeforeLockExcludesSystemItem() throws {
+    @Test func deleteBeforeLockRemovesSystemItem() throws {
         let (context, record) = try makeDay(locked: false)
         let jt = record.items.first { $0.itemId == "t:jt:1" }!
         try DayLifecycle.deleteItem(jt, from: record, context: context, calendar: calendar)
-        #expect(jt.included == false)
-        #expect(record.items.count == 2)
+        // 删除就是删掉（不再是「不计入」），并记下来，重排时不会再加回来
+        #expect(!record.items.contains { $0.itemId == "t:jt:1" })
+        #expect(record.items.count == 1)
+        #expect(record.deletedItemIds == ["t:jt:1"])
     }
 
     @Test func lockedCannotDeleteButCanGiveUp() async throws {

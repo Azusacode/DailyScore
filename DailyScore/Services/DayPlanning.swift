@@ -108,12 +108,17 @@ extension DayLifecycle {
         planner.appTaskDone = appTaskDone(context: context, calendar: calendar)
         let plan = try planner.dayPlan(for: day, today: planToday, calendar: calendar)
         let old = record.items.filter { !isCustom($0) && !isTutorial($0) }
+        // 早间确认里取消勾选的（不计入）重排后保持不计入
+        let excluded = Set(old.filter { !$0.included }.map(\.itemId))
         record.items.removeAll { !isCustom($0) && !isTutorial($0) }
         old.forEach(context.delete)
-        let fresh = plan.items.map { PlannedItem(from: $0) }
+        // 用户删掉的项目不再加回来
+        let deleted = Set(record.deletedItemIds)
+        let fresh = plan.items.filter { !deleted.contains($0.id) }.map { PlannedItem(from: $0) }
         for item in fresh where plan.doneIds.contains(item.itemId) { item.status = .done }
+        for item in fresh where excluded.contains(item.itemId) { item.included = false }
         record.items.append(contentsOf: fresh)
-        record.suggestedWeight = plan.items.filter { $0.kind != .notice }.reduce(0) { $0 + $1.weight }
+        record.suggestedWeight = plan.items.filter { $0.kind != .notice && !deleted.contains($0.id) }.reduce(0) { $0 + $1.weight }
         try context.save()
         didChange(record, calendar: calendar)
         return record

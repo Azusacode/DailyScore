@@ -249,7 +249,7 @@ struct ItemEditorView: View {
                     delete(item)
                 } label: {
                     Label(
-                        isRemovable(item) ? "删除这一项" : "不计入今天",
+                        "删除这一项",
                         systemImage: "trash"
                     )
                 }
@@ -258,7 +258,7 @@ struct ItemEditorView: View {
                      ? "导引项目不计分，删掉也不影响今天的分数。"
                      : DayLifecycle.isCustom(item)
                      ? "自建项目会被直接删除。"
-                     : "网页排的项目不会被删除，只是今天不计分。")
+                     : "只从这一天删掉，网页计划本身不变；没做完的学习任务以后还会再排进来。")
             }
         } else if DayLifecycle.canGiveUp(item, in: record) {
             Section {

@@ -85,18 +85,47 @@ object EditingRules {
     fun canEdit(item: PlannedItemEntity, day: DayRecordEntity, now: LocalDateTime): Boolean {
         if (item.status == ItemStatus.Done || item.kind == ItemKind.Notice) return false
         if (day.planLockedAt == null) return true
+        if (isCustom(item)) return true                 // 自己加的事项：锁定后也随时能改
         val start = DSTime.toDateTime(item.start) ?: return true
         return now.isBefore(start)
     }
 
-    fun canDelete(item: PlannedItemEntity, day: DayRecordEntity): Boolean =
-        Tutorial.isTutorial(item) || (day.planLockedAt == null && item.status != ItemStatus.Done)
+    fun canDelete(item: PlannedItemEntity, day: DayRecordEntity): Boolean {
+        if (Tutorial.isTutorial(item)) return true      // 导引项目任何时候都能删
+        if (item.status == ItemStatus.Done) return false
+        if (isCustom(item)) return true                 // 自己加的事项：锁定后也能删
+        return day.planLockedAt == null
+    }
 
     fun canGiveUp(item: PlannedItemEntity, day: DayRecordEntity): Boolean =
         day.planLockedAt != null &&
             item.status != ItemStatus.Done &&
             item.status != ItemStatus.Skipped &&
             item.isScored
+
+    /**
+     * 随手记：「15:30 去邮局」→ 15:30 开始 30 分钟；没有时间就是「随时」。标题为空返回 null。
+     * 与 iOS DayLifecycle.quickDraft 一致。
+     */
+    fun quickDraft(text: String, day: java.time.LocalDate): DSItemDraft? {
+        var title = text.trim()
+        if (title.isEmpty()) return null
+        var start: LocalDateTime? = null
+        val match = Regex("^(\\d{1,2})[:：](\\d{2})\\s*").find(title)
+        if (match != null) {
+            val h = match.groupValues[1].toInt()
+            val m = match.groupValues[2].toInt()
+            if (h in 0..23 && m in 0..59) {
+                start = day.atTime(h, m)
+                title = title.substring(match.range.last + 1).trim()
+            }
+        }
+        if (title.isEmpty()) return null
+        return DSItemDraft(
+            title = title.take(40), kind = ItemKind.Weekly, start = start,
+            end = start?.plusMinutes(30), place = PlaceKind.Any, weight = 2.0,
+        )
+    }
 
     /** 与 iOS DayEditing.validated 完全一致；失败抛中文错误。 */
     fun validate(draft: DSItemDraft, requireAllowedKind: Boolean = true): DSItemDraft {
@@ -418,6 +447,12 @@ class DayRepository(
 
     // MARK: 编辑
 
+    /** 想到一件事就加进这一天（今天锁定后也能加） */
+    suspend fun quickAdd(day: DayRecordEntity, text: String): PlannedItemEntity? {
+        val draft = EditingRules.quickDraft(text, DSTime.parseDate(day.date)) ?: return null
+        return addItem(day, draft)
+    }
+
     suspend fun addItem(day: DayRecordEntity, draft: DSItemDraft): PlannedItemEntity {
         val entity = EditingRules.buildCustomItem(day.date, draft)
         val id = dao.insertItem(entity)
@@ -441,12 +476,12 @@ class DayRepository(
         if (!EditingRules.canDelete(item, day)) {
             throw DSEditException("计划已锁定，不能删除；可以选择「放弃」（该项计 0 分）")
         }
-        // 自建项目和导引项目直接删掉；网页排的项目只是今天不计入
-        if (EditingRules.isCustom(item) || Tutorial.isTutorial(item)) {
-            dao.deleteItem(item.id)
-        } else {
-            dao.updateItem(item.copy(included = false))
+        // 直接从这一天删掉；网页排的项目记下 itemId，重新生成时不再加回来
+        if (!EditingRules.isCustom(item) && !Tutorial.isTutorial(item)) {
+            val latest = dao.day(day.date) ?: day
+            dao.upsertDay(latest.withDeleted(item.itemId))
         }
+        dao.deleteItem(item.id)
         notify(day.date)
     }
 

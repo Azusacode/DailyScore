@@ -34,7 +34,7 @@ struct DayPlanView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: DSTheme.Spacing.md) {
+            VStack(alignment: .leading, spacing: DSTheme.Spacing.md) {
                 daySwitcher
 
                 if role == .future {
@@ -51,6 +51,9 @@ struct DayPlanView: View {
 
                 if let record {
                     planHeader(record)
+                    if canPlan {
+                        DSQuickAddBar(record: record, calendar: calendar)
+                    }
                     if items.isEmpty, role == .future {
                         emptyFuture
                     } else {
@@ -75,6 +78,7 @@ struct DayPlanView: View {
             .padding(.vertical, DSTheme.Spacing.sm)
         }
         .background(DSTheme.pageFill)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("计划")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -269,7 +273,6 @@ struct DayPlanView: View {
         let deletable = canPlan && actions.contains(.delete)
         let movable = canPlan && item.kind != .notice
             && DayLifecycle.canDelete(item, in: record) && !DayLifecycle.isTutorial(item)
-        let removable = DayLifecycle.isCustom(item) || DayLifecycle.isTutorial(item)
 
         return ItemRowView(
             item: item,
@@ -284,7 +287,7 @@ struct DayPlanView: View {
             onOpenEditor: editable ? { editorMode = .edit(item) } : nil
         )
         .dsSwipeActions(
-            deleteTitle: removable ? "删除" : "不计入",
+            deleteTitle: "删除",
             onEdit: editable ? { editorMode = .edit(item) } : nil,
             onDelete: deletable ? { delete(item, in: record) } : nil
         )
@@ -314,7 +317,7 @@ struct DayPlanView: View {
                 Button(role: .destructive) {
                     delete(item, in: record)
                 } label: {
-                    Label(removable ? "删除" : "不计入这一天", systemImage: "trash")
+                    Label("删除", systemImage: "trash")
                 }
             }
         }

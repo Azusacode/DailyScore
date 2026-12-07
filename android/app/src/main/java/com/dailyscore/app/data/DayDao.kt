@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 
 @Dao
 interface DayDao {
@@ -21,7 +22,11 @@ interface DayDao {
     @Query("SELECT * FROM day_records WHERE date BETWEEN :from AND :to ORDER BY date ASC")
     suspend fun daysBetween(from: String, to: String): List<DayRecordEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    /**
+     * 有就原地更新、没有就插入。不能用 @Insert(REPLACE)：REPLACE 会先删掉旧的当天记录，
+     * 外键 CASCADE 会把这一天的所有计划项目一起删掉（锁定计划、写入睡眠、结算时都会触发）。
+     */
+    @Upsert
     suspend fun upsertDay(day: DayRecordEntity)
 
     @Query("DELETE FROM day_records WHERE date = :date")

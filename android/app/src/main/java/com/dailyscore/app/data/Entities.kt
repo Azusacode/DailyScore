@@ -39,7 +39,14 @@ data class DayRecordEntity(
     val sleepEnd: Long? = null,
     val asleepMinutes: Int? = null,
     val sleepSource: String? = null,              // "health" | "manual"
-)
+    /** 这一天删掉的网页排程项目 itemId（换行分隔）。重新生成时跳过，删掉的不会再出现。 */
+    val deletedItemIds: String = "",
+) {
+    val deletedIds: Set<String> get() = deletedItemIds.split('\n').filter { it.isNotBlank() }.toSet()
+
+    fun withDeleted(itemId: String): DayRecordEntity =
+        if (deletedIds.contains(itemId)) this else copy(deletedItemIds = (deletedIds + itemId).joinToString("\n"))
+}
 
 @Entity(
     tableName = "planned_items",

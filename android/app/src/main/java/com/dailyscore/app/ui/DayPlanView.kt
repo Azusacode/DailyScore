@@ -275,6 +275,22 @@ fun DayPlanView(
             )
             Spacer(Modifier.height(6.dp))
 
+            if (canPlan) {
+                QuickAddBar(onAdd = { text ->
+                    scope.launch {
+                        try {
+                            repo.quickAdd(day, text)
+                            reload()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            errorText = e.message ?: "添加失败"
+                        }
+                    }
+                })
+                Spacer(Modifier.height(8.dp))
+            }
+
             if (items.isEmpty()) {
                 DsCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -435,7 +451,7 @@ fun DayPlanView(
     deleteTarget?.let { target ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text(if (EditingRules.isCustom(target) || Tutorial.isTutorial(target)) "删除这一项？" else "这一天不计入这一项？") },
+            title = { Text("删除这一项？") },
             text = {
                 Text(
                     if (EditingRules.isCustom(target) || Tutorial.isTutorial(target)) {
@@ -492,7 +508,7 @@ private fun DayPlanItemRow(
     val shape = RoundedCornerShape(16.dp)
     val isDone = item.status == ItemStatus.Done
     val isSkipped = item.status == ItemStatus.Skipped
-    val deleteTitle = if (EditingRules.isCustom(item) || Tutorial.isTutorial(item)) "删除" else "不计入"
+    val deleteTitle = "删除"
 
     Box(modifier = Modifier.fillMaxWidth()) {
         SwipeRow(
@@ -594,7 +610,7 @@ private fun DayPlanItemRow(
             if (canDelete) {
                 DropdownMenuItem(
                     text = {
-                        Text(if (EditingRules.isCustom(item) || Tutorial.isTutorial(item)) "删除" else "不计入这一天")
+                        Text("删除")
                     },
                     onClick = onDelete,
                 )

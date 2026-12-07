@@ -18,6 +18,8 @@ final class DayRecord {
     var sleepEnd: Date? = nil
     var asleepMinutes: Int? = nil
     var sleepSource: String? = nil       // "health" | "manual"
+    /// 这一天删掉的网页排程项目（itemId）。重新生成时跳过，删掉的不会再出现。
+    var deletedItemIds: [String] = []
     @Relationship(deleteRule: .cascade, inverse: \PlannedItem.day) var items: [PlannedItem]
 
     init(

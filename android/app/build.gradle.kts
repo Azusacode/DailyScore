@@ -13,8 +13,8 @@ android {
         applicationId = "com.dailyscore.open"
         minSdk = 26            // Android 8.0：覆盖鸿蒙 2～4、澎湃 OS、MIUI
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
         // 检查更新：读公开仓库的最新 Release（GitHub API 不需要登录）
         buildConfigField("String", "UPDATE_REPO", "\"Azusacode/DailyScore\"")
         // 个人版只提示有新版本，不在线下载（个人版安装包含真实计划，不放到网上）；导出公开版时改为 true

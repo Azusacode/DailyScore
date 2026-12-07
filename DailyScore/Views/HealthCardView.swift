@@ -15,6 +15,8 @@ struct HealthCardView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var health: DSHealthDay?
+    /// 上一次真正读「健康」用的 refreshToken（下拉刷新会 +1，强制重读）
+    @State private var loadedToken: Int?
     @State private var candidates: [(item: PlannedItem, workout: DSHealthDay.Workout)] = []
     @State private var showManual = false
     @State private var completingGym = false
@@ -276,7 +278,16 @@ struct HealthCardView: View {
             candidates = []
             return
         }
+        // 5 分钟内读过、也没有下拉刷新：用缓存，不再查「健康」（查询要几百毫秒，查完还会改写当天记录）
+        if loadedToken == nil || loadedToken == refreshToken, let cached = DSHealthCache.fresh(for: record.date) {
+            loadedToken = refreshToken
+            health = cached
+            candidates = DayLifecycle.gymCandidates(record, health: cached)
+            return
+        }
         let day = await DayLifecycle.refreshHealth(record, context: context, calendar: calendar)
+        DSHealthCache.store(day, for: record.date)
+        loadedToken = refreshToken
         health = day
         candidates = DayLifecycle.gymCandidates(record, health: day)
     }
@@ -341,5 +352,21 @@ private struct HealthCardPreview: View {
         )
         .padding(DSTheme.Spacing.md)
         .background(DSTheme.pageFill)
+    }
+}
+
+/// 当天健康数据的内存缓存（5 分钟），避免卡片重建、回到前台时反复查询 HealthKit
+@MainActor
+enum DSHealthCache {
+    private static var entries: [Date: (day: DSHealthDay, at: Date)] = [:]
+    static let lifetime: TimeInterval = 5 * 60
+
+    static func fresh(for date: Date, now: Date = .now) -> DSHealthDay? {
+        guard let entry = entries[date], now.timeIntervalSince(entry.at) < lifetime else { return nil }
+        return entry.day
+    }
+
+    static func store(_ day: DSHealthDay, for date: Date, now: Date = .now) {
+        entries[date] = (day, now)
     }
 }

@@ -101,6 +101,9 @@ class PlannerBridge(
                         e.optBoolean("study") && start != null && end != null ->
                             items += PlanItem(key, title, ItemKind.StudySlot, start, end,
                                 if (base.contains("图书馆")) PlaceKind.School else PlaceKind.Any, 2.0, null, null, true)
+                        // 每天要做、时间不固定的学习（例如「微分方程」）：随时完成的计分学习任务（与 iOS 一致）
+                        e.optBoolean("study") && start == null ->
+                            items += PlanItem(key, title, ItemKind.StudyTask, null, null, PlaceKind.Any, 3.0, 30, null, false)
                         base.contains("健身") ->
                             items += PlanItem(key, title, ItemKind.Gym, start, end ?: start?.plusMinutes(90),
                                 PlaceKind.School, 3.0, null, null, true)
